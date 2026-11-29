@@ -1,6 +1,6 @@
-package com.jtalk.userservice.repository;
+package com.sadafm.userservice.repository;
 
-import com.jtalk.userservice.domain.entity.UserAvatar;
+import com.sadafm.userservice.domain.entity.UserAvatar;
 import io.micronaut.data.annotation.Query;
 import io.micronaut.data.jdbc.annotation.JdbcRepository;
 import io.micronaut.data.model.query.builder.sql.Dialect;

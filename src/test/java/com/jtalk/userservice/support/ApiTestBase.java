@@ -1,6 +1,6 @@
-package com.jtalk.userservice.support;
+package com.sadafm.userservice.support;
 
-import com.jtalk.userservice.repository.UserRepository;
+import com.sadafm.userservice.repository.UserRepository;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
@@ -149,7 +149,7 @@ public abstract class ApiTestBase implements TestPropertyProvider {
         assertEquals("application/problem+json", ex.getResponse().getContentType().orElseThrow().toString());
         Map<String, Object> problem = ex.getResponse().getBody(MAP).orElseThrow();
         if (code != null) {
-            assertEquals("urn:jtalk:user:problem:" + code, problem.get("type"), problem.toString());
+            assertEquals("urn:SadaFM:user:problem:" + code, problem.get("type"), problem.toString());
         }
         assertEquals(status.getCode(), problem.get("status"));
         return problem;

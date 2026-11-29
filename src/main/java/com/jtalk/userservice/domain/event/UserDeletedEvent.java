@@ -1,4 +1,4 @@
-package com.jtalk.userservice.domain.event;
+package com.sadafm.userservice.domain.event;
 
 import java.util.Set;
 import java.util.UUID;

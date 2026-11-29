@@ -1,4 +1,4 @@
-package com.jtalk.userservice.config;
+package com.sadafm.userservice.config;
 
 import io.micronaut.security.token.Claims;
 import io.micronaut.security.token.config.TokenConfiguration;

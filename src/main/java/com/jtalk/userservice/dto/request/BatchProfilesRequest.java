@@ -1,6 +1,6 @@
-package com.jtalk.userservice.dto.request;
+package com.sadafm.userservice.dto.request;
 
-import com.jtalk.userservice.config.UserConstants;
+import com.sadafm.userservice.config.UserConstants;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;

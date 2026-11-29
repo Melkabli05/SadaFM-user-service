@@ -1,4 +1,4 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
 import java.sql.SQLException;
 

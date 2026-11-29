@@ -1,4 +1,4 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.core.importer.Location;
@@ -22,7 +22,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  * every kind of class in its own package with its own name, and the implementation details (controllers, service implementations)
  * invisible outside their package.
  */
-@AnalyzeClasses(packages = "com.jtalk.userservice", importOptions = {ImportOption.DoNotIncludeTests.class, ArchitectureTest.OurCodeOnly.class})
+@AnalyzeClasses(packages = "com.sadafm.userservice", importOptions = {ImportOption.DoNotIncludeTests.class, ArchitectureTest.OurCodeOnly.class})
 class ArchitectureTest {
 
     /** Micronaut generates classes ({@code $X$Definition}, {@code X$Intercepted}, ...) beside ours at compile time; the rules are about what we wrote. */
@@ -33,7 +33,7 @@ class ArchitectureTest {
         }
     }
 
-    private static final String ROOT = "com.jtalk.userservice.";
+    private static final String ROOT = "com.sadafm.userservice.";
     private static final String CONFIG = ROOT + "config..";
     private static final String CONTROLLER = ROOT + "controller..";
     private static final String DTO = ROOT + "dto..";

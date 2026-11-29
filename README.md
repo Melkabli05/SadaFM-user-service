@@ -1,14 +1,14 @@
 # user-service
 
-Identity and social graph for JTalk: **profiles, the language matrix, language-exchange matchmaking, follows and blocks.**
-The [live-communication-service](https://github.com/Melkabli05/JTalk) holds only ephemeral room state and bare user UUIDs; this service is where
+Identity and social graph for SadaFM: **profiles, the language matrix, language-exchange matchmaking, follows and blocks.**
+The [live-communication-service](https://github.com/Melkabli05/SadaFM) holds only ephemeral room state and bare user UUIDs; this service is where
 a UUID becomes a name, an avatar, the languages someone speaks and the people they follow.
 Java 25 · Micronaut 5 · PostgreSQL · Redis.
 
 ## Structure
 
 ```text
-src/main/java/com/jtalk/userservice/
+src/main/java/com/SadaFM/userservice/
 ├── config/        UserConstants, UserProperties, ProblemType (RFC 9457 problems), UserIdClaimValidator
 ├── controller/    UserProfileController, SocialGraphController (+ @CurrentUser)
 ├── service/       UserService, LanguageService, SocialGraphService; impl/ with their implementations and CacheSyncListener
@@ -88,7 +88,7 @@ The image also runs with `-XX:+UseCompactObjectHeaders`, which shrinks every obj
 
 Every call needs `Authorization: Bearer <Auth0 access token>`; `me` is the user that token names (its user-id claim, a UUID, the same id the live
 communication service uses). See [Authentication](#authentication-auth0).
-Errors are RFC 9457 `application/problem+json` with a stable `type` such as `urn:jtalk:user:problem:username-taken`.
+Errors are RFC 9457 `application/problem+json` with a stable `type` such as `urn:SadaFM:user:problem:username-taken`.
 
 | Method & path | Purpose |
 | --- | --- |
@@ -144,7 +144,7 @@ Needs JDK 25 and Docker; PostgreSQL and Redis are started by Micronaut Test Reso
 
 ```bash
 export AUTH0_DOMAIN=your-tenant.eu.auth0.com      # your Auth0 tenant, without https://
-export AUTH0_AUDIENCE=https://api.jtalk.example   # the identifier of the API you created in Auth0
+export AUTH0_AUDIENCE=https://api.SadaFM.example   # the identifier of the API you created in Auth0
 ./gradlew run
 ./gradlew test                                   # needs no Auth0: the tests run a fake tenant (support/FakeAuth0)
 ```
@@ -161,12 +161,12 @@ published keys** (JWKS, fetched and cached for you), its **issuer**, its **audie
 other way, including an HS256 one, is refused.
 
 Auth0's `sub` (`auth0|64f...`) is not a UUID, but a user is a UUID here and in the live communication service. So the user's UUID travels in a
-**custom claim** (`https://jtalk.app/user_id`, configurable with `AUTH0_USER_ID_CLAIM`), which Micronaut Security uses as the caller's name
+**custom claim** (`https://sadafm.app/user_id`, configurable with `AUTH0_USER_ID_CLAIM`), which Micronaut Security uses as the caller's name
 (`micronaut.security.token.name-key`); a token without it, or with something that is not a UUID, is a 401.
 
 One-time setup in the Auth0 dashboard:
 
-1. **APIs > Create API**: name it, set the identifier (this is `AUTH0_AUDIENCE`, e.g. `https://api.jtalk.example`), signing algorithm **RS256**.
+1. **APIs > Create API**: name it, set the identifier (this is `AUTH0_AUDIENCE`, e.g. `https://api.SadaFM.example`), signing algorithm **RS256**.
 2. **Applications > Create Application > Single Page Application** for the Angular app; add its URLs (`http://localhost:4200` and the deployed one) to
    Allowed Callback URLs, Allowed Logout URLs and Allowed Web Origins.
 3. **Actions > Library > Build Custom > Login / Post Login**, add the Action below to the Login flow. It gives each user one stable UUID and puts it
@@ -179,7 +179,7 @@ One-time setup in the Auth0 dashboard:
        id = require('crypto').randomUUID();
        api.user.setAppMetadata('jtalk_id', id);
      }
-     api.accessToken.setCustomClaim('https://jtalk.app/user_id', id);
+     api.accessToken.setCustomClaim('https://sadafm.app/user_id', id);
    };
    ```
 

@@ -1,8 +1,8 @@
-package com.jtalk.userservice.domain.entity;
+package com.sadafm.userservice.domain.entity;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.domain.enums.LanguageType;
-import com.jtalk.userservice.domain.enums.ProficiencyLevel;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.domain.enums.LanguageType;
+import com.sadafm.userservice.domain.enums.ProficiencyLevel;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.annotation.AutoPopulated;
 import io.micronaut.data.annotation.Id;

@@ -1,6 +1,6 @@
-package com.jtalk.userservice.dto.response;
+package com.sadafm.userservice.dto.response;
 
-import com.jtalk.userservice.domain.enums.ProficiencyLevel;
+import com.sadafm.userservice.domain.enums.ProficiencyLevel;
 import io.micronaut.serde.annotation.Serdeable;
 
 /** A language being learned and how far along the learner is. */

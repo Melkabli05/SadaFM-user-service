@@ -1,4 +1,4 @@
-package com.jtalk.userservice.controller;
+package com.sadafm.userservice.controller;
 
 import io.micronaut.core.bind.annotation.Bindable;
 

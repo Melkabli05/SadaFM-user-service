@@ -1,12 +1,12 @@
-package com.jtalk.userservice.service;
+package com.sadafm.userservice.service;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.domain.entity.User;
-import com.jtalk.userservice.dto.request.CreateProfileRequest;
-import com.jtalk.userservice.dto.request.UpdateProfileRequest;
-import com.jtalk.userservice.dto.response.UserProfileResponse;
-import com.jtalk.userservice.dto.response.DiscoveredUserResponse;
-import com.jtalk.userservice.dto.response.UserSummaryResponse;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.domain.entity.User;
+import com.sadafm.userservice.dto.request.CreateProfileRequest;
+import com.sadafm.userservice.dto.request.UpdateProfileRequest;
+import com.sadafm.userservice.dto.response.UserProfileResponse;
+import com.sadafm.userservice.dto.response.DiscoveredUserResponse;
+import com.sadafm.userservice.dto.response.UserSummaryResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.validation.Validated;

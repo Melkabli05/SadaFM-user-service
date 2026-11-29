@@ -1,4 +1,4 @@
-package com.jtalk.userservice.support;
+package com.sadafm.userservice.support;
 
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.event.command.CommandFailedEvent;

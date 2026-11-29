@@ -1,9 +1,9 @@
-package com.jtalk.userservice.service;
+package com.sadafm.userservice.service;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.dto.response.FollowListResponse;
-import com.jtalk.userservice.dto.response.SocialStatsResponse;
-import com.jtalk.userservice.dto.response.UserSummaryResponse;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.dto.response.FollowListResponse;
+import com.sadafm.userservice.dto.response.SocialStatsResponse;
+import com.sadafm.userservice.dto.response.UserSummaryResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.validation.Validated;
 import jakarta.validation.constraints.Max;

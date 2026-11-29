@@ -1,4 +1,4 @@
-package com.jtalk.userservice.config;
+package com.sadafm.userservice.config;
 
 import io.micronaut.http.HttpStatus;
 import io.micronaut.problem.HttpStatusType;
@@ -31,7 +31,7 @@ public enum ProblemType {
     NO_LEARNING_LANGUAGE(HttpStatus.UNPROCESSABLE_ENTITY, "No learning language to match on"),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "Invalid input");
 
-    private static final String TYPE_PREFIX = "urn:jtalk:user:problem:";
+    private static final String TYPE_PREFIX = "urn:SadaFM:user:problem:";
 
     private final HttpStatus status;
     private final String title;

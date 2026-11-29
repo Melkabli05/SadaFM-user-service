@@ -1,8 +1,8 @@
-package com.jtalk.userservice.dto.request;
+package com.sadafm.userservice.dto.request;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.domain.enums.LanguageType;
-import com.jtalk.userservice.domain.enums.ProficiencyLevel;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.domain.enums.LanguageType;
+import com.sadafm.userservice.domain.enums.ProficiencyLevel;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.NotBlank;

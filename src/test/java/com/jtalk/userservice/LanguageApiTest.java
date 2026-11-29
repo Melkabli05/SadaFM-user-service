@@ -1,6 +1,6 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
-import com.jtalk.userservice.support.ApiTestBase;
+import com.sadafm.userservice.support.ApiTestBase;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;

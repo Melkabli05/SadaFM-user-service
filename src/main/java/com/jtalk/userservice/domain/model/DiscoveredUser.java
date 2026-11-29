@@ -1,4 +1,4 @@
-package com.jtalk.userservice.domain.model;
+package com.sadafm.userservice.domain.model;
 
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.annotation.Nullable;

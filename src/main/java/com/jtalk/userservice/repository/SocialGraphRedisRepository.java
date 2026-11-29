@@ -1,8 +1,8 @@
-package com.jtalk.userservice.repository;
+package com.sadafm.userservice.repository;
 
-import com.jtalk.userservice.config.UserProperties;
-import com.jtalk.userservice.domain.enums.GraphDirection;
-import com.jtalk.userservice.domain.model.FollowEdge;
+import com.sadafm.userservice.config.UserProperties;
+import com.sadafm.userservice.domain.enums.GraphDirection;
+import com.sadafm.userservice.domain.model.FollowEdge;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;

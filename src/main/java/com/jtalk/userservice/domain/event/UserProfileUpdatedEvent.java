@@ -1,6 +1,6 @@
-package com.jtalk.userservice.domain.event;
+package com.sadafm.userservice.domain.event;
 
-import com.jtalk.userservice.domain.entity.User;
+import com.sadafm.userservice.domain.entity.User;
 
 /**
  * A profile was created or changed (published inside the transaction). After the commit the cached copy is replaced and the change is

@@ -1,4 +1,4 @@
-package com.jtalk.userservice.dto.response;
+package com.sadafm.userservice.dto.response;
 
 import io.micronaut.serde.annotation.Serdeable;
 

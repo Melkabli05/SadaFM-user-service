@@ -1,4 +1,4 @@
-package com.jtalk.userservice.config;
+package com.sadafm.userservice.config;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;

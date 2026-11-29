@@ -1,6 +1,6 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
-import com.jtalk.userservice.config.ProblemType;
+import com.sadafm.userservice.config.ProblemType;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;

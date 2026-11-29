@@ -1,4 +1,4 @@
-package com.jtalk.userservice.domain.enums;
+package com.sadafm.userservice.domain.enums;
 
 /** Which side of the follow graph a set describes, from the point of view of its owner. */
 public enum GraphDirection {

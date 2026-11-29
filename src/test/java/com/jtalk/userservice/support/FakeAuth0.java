@@ -1,4 +1,4 @@
-package com.jtalk.userservice.support;
+package com.sadafm.userservice.support;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
@@ -27,9 +27,9 @@ import java.util.UUID;
  */
 public final class FakeAuth0 {
 
-    public static final String ISSUER = "https://jtalk-test.eu.auth0.com/";
-    public static final String AUDIENCE = "https://api.jtalk.test";
-    public static final String USER_ID_CLAIM = "https://jtalk.app/user_id";
+    public static final String ISSUER = "https://SadaFM-test.eu.auth0.com/";
+    public static final String AUDIENCE = "https://api.SadaFM.test";
+    public static final String USER_ID_CLAIM = "https://sadafm.app/user_id";
     private static final String KEY_ID = "test-key";
 
     private static final KeyPair KEYS = newKeyPair();
@@ -41,7 +41,7 @@ public final class FakeAuth0 {
     /**
      * The properties that point the service at this fake tenant instead of the real one. The user-id claim name is deliberately not among
      * them: the service must read it from its own application.yml, as in production (an override here once hid a placeholder that resolved
-     * to {@code //jtalk.app/user_id}, so every real token was rejected).
+     * to {@code //SadaFM.app/user_id}, so every real token was rejected).
      */
     public static Map<String, String> properties() {
         return Map.of(

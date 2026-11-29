@@ -1,10 +1,10 @@
-package com.jtalk.userservice.controller;
+package com.sadafm.userservice.controller;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.dto.response.FollowListResponse;
-import com.jtalk.userservice.dto.response.SocialStatsResponse;
-import com.jtalk.userservice.dto.response.UserSummaryResponse;
-import com.jtalk.userservice.service.SocialGraphService;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.dto.response.FollowListResponse;
+import com.sadafm.userservice.dto.response.SocialStatsResponse;
+import com.sadafm.userservice.dto.response.UserSummaryResponse;
+import com.sadafm.userservice.service.SocialGraphService;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Delete;

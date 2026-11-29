@@ -1,4 +1,4 @@
-package com.jtalk.userservice.config;
+package com.sadafm.userservice.config;
 
 /** Limits and formats shared by request validation and the database constraints. */
 public final class UserConstants {

@@ -6,7 +6,7 @@ plugins {
 }
 
 version = "0.1"
-group = "com.jtalk.userservice"
+group = "com.sadafm.userservice"
 
 
 
@@ -51,7 +51,7 @@ dependencies {
 
 
 application {
-    mainClass = "com.jtalk.userservice.Application"
+    mainClass = "com.sadafm.userservice.Application"
 }
 
 java {
@@ -80,7 +80,7 @@ micronaut {
     testRuntime("junit5")
     processing {
         incremental(true)
-        annotations("com.jtalk.userservice.*")
+        annotations("com.sadafm.userservice.*")
     }
     testResources {
         version = "4.0.0"

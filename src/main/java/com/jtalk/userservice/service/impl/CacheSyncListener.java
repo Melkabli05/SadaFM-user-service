@@ -1,10 +1,10 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
-import com.jtalk.userservice.domain.event.FollowGraphInvalidated;
-import com.jtalk.userservice.domain.event.UserDeletedEvent;
-import com.jtalk.userservice.domain.event.UserProfileUpdatedEvent;
-import com.jtalk.userservice.repository.SocialGraphRedisRepository;
-import com.jtalk.userservice.repository.UserRedisRepository;
+import com.sadafm.userservice.domain.event.FollowGraphInvalidated;
+import com.sadafm.userservice.domain.event.UserDeletedEvent;
+import com.sadafm.userservice.domain.event.UserProfileUpdatedEvent;
+import com.sadafm.userservice.repository.SocialGraphRedisRepository;
+import com.sadafm.userservice.repository.UserRedisRepository;
 import io.micronaut.transaction.annotation.TransactionalEventListener;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;

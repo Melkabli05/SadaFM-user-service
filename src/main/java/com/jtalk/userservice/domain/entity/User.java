@@ -1,7 +1,7 @@
-package com.jtalk.userservice.domain.entity;
+package com.sadafm.userservice.domain.entity;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.domain.enums.UserStatus;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.domain.enums.UserStatus;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.annotation.DateCreated;
 import io.micronaut.data.annotation.DateUpdated;

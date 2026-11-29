@@ -1,6 +1,6 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
-import com.jtalk.userservice.config.Auth0ManagementProperties;
+import com.sadafm.userservice.config.Auth0ManagementProperties;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 

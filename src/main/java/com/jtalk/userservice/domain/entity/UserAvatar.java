@@ -1,6 +1,6 @@
-package com.jtalk.userservice.domain.entity;
+package com.sadafm.userservice.domain.entity;
 
-import com.jtalk.userservice.config.UserConstants;
+import com.sadafm.userservice.config.UserConstants;
 import io.micronaut.data.annotation.Id;
 import io.micronaut.data.annotation.MappedEntity;
 

@@ -1,8 +1,8 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
-import com.jtalk.userservice.config.ProblemType;
-import com.jtalk.userservice.config.UserProperties;
-import com.jtalk.userservice.repository.UserRepository;
+import com.sadafm.userservice.config.ProblemType;
+import com.sadafm.userservice.config.UserProperties;
+import com.sadafm.userservice.repository.UserRepository;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 

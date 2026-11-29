@@ -1,8 +1,8 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
-import com.jtalk.userservice.domain.entity.User;
-import com.jtalk.userservice.repository.UserRedisRepository;
-import com.jtalk.userservice.support.ApiTestBase;
+import com.sadafm.userservice.domain.entity.User;
+import com.sadafm.userservice.repository.UserRedisRepository;
+import com.sadafm.userservice.support.ApiTestBase;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;

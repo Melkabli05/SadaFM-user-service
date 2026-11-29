@@ -1,15 +1,15 @@
-package com.jtalk.userservice.service.impl;
+package com.sadafm.userservice.service.impl;
 
-import com.jtalk.userservice.config.ProblemType;
-import com.jtalk.userservice.config.UserProperties;
-import com.jtalk.userservice.domain.event.UserProfileUpdatedEvent;
-import com.jtalk.userservice.dto.ApiMapper;
-import com.jtalk.userservice.dto.response.AvatarResponse;
-import com.jtalk.userservice.dto.response.UserProfileResponse;
-import com.jtalk.userservice.repository.UserAvatarRepository;
-import com.jtalk.userservice.repository.UserLanguageRepository;
-import com.jtalk.userservice.repository.UserRepository;
-import com.jtalk.userservice.service.AvatarService;
+import com.sadafm.userservice.config.ProblemType;
+import com.sadafm.userservice.config.UserProperties;
+import com.sadafm.userservice.domain.event.UserProfileUpdatedEvent;
+import com.sadafm.userservice.dto.ApiMapper;
+import com.sadafm.userservice.dto.response.AvatarResponse;
+import com.sadafm.userservice.dto.response.UserProfileResponse;
+import com.sadafm.userservice.repository.UserAvatarRepository;
+import com.sadafm.userservice.repository.UserLanguageRepository;
+import com.sadafm.userservice.repository.UserRepository;
+import com.sadafm.userservice.service.AvatarService;
 import io.micronaut.context.event.ApplicationEventPublisher;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;

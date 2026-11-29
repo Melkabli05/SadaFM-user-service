@@ -1,9 +1,9 @@
-package com.jtalk.userservice.controller;
+package com.sadafm.userservice.controller;
 
-import com.jtalk.userservice.config.ProblemType;
-import com.jtalk.userservice.dto.response.AvatarResponse;
-import com.jtalk.userservice.dto.response.UserProfileResponse;
-import com.jtalk.userservice.service.AvatarService;
+import com.sadafm.userservice.config.ProblemType;
+import com.sadafm.userservice.dto.response.AvatarResponse;
+import com.sadafm.userservice.dto.response.UserProfileResponse;
+import com.sadafm.userservice.service.AvatarService;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Body;

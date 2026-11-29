@@ -1,4 +1,4 @@
-package com.jtalk.userservice.config;
+package com.sadafm.userservice.config;
 
 import io.micronaut.context.annotation.ConfigurationProperties;
 import io.micronaut.core.bind.annotation.Bindable;

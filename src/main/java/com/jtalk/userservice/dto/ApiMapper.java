@@ -1,13 +1,13 @@
-package com.jtalk.userservice.dto;
+package com.sadafm.userservice.dto;
 
-import com.jtalk.userservice.domain.entity.User;
-import com.jtalk.userservice.domain.entity.UserLanguage;
-import com.jtalk.userservice.domain.model.DiscoveredUser;
-import com.jtalk.userservice.dto.response.DiscoveredUserResponse;
-import com.jtalk.userservice.dto.response.LanguageEntryResponse;
-import com.jtalk.userservice.dto.response.LanguageMatrixResponse;
-import com.jtalk.userservice.dto.response.UserProfileResponse;
-import com.jtalk.userservice.dto.response.UserSummaryResponse;
+import com.sadafm.userservice.domain.entity.User;
+import com.sadafm.userservice.domain.entity.UserLanguage;
+import com.sadafm.userservice.domain.model.DiscoveredUser;
+import com.sadafm.userservice.dto.response.DiscoveredUserResponse;
+import com.sadafm.userservice.dto.response.LanguageEntryResponse;
+import com.sadafm.userservice.dto.response.LanguageMatrixResponse;
+import com.sadafm.userservice.dto.response.UserProfileResponse;
+import com.sadafm.userservice.dto.response.UserSummaryResponse;
 import io.micronaut.context.annotation.Mapper;
 import jakarta.inject.Singleton;
 

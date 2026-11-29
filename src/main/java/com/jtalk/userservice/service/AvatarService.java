@@ -1,7 +1,7 @@
-package com.jtalk.userservice.service;
+package com.sadafm.userservice.service;
 
-import com.jtalk.userservice.dto.response.AvatarResponse;
-import com.jtalk.userservice.dto.response.UserProfileResponse;
+import com.sadafm.userservice.dto.response.AvatarResponse;
+import com.sadafm.userservice.dto.response.UserProfileResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.validation.Validated;
 import jakarta.validation.constraints.NotNull;

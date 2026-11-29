@@ -1,7 +1,7 @@
-package com.jtalk.userservice.dto.request;
+package com.sadafm.userservice.dto.request;
 
-import com.jtalk.userservice.config.UserConstants;
-import com.jtalk.userservice.config.VisibleText;
+import com.sadafm.userservice.config.UserConstants;
+import com.sadafm.userservice.config.VisibleText;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.Valid;

@@ -1,8 +1,8 @@
-package com.jtalk.userservice.repository;
+package com.sadafm.userservice.repository;
 
-import com.jtalk.userservice.config.UserProperties;
-import com.jtalk.userservice.domain.entity.User;
-import com.jtalk.userservice.domain.enums.UserStatus;
+import com.sadafm.userservice.config.UserProperties;
+import com.sadafm.userservice.domain.entity.User;
+import com.sadafm.userservice.domain.enums.UserStatus;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;

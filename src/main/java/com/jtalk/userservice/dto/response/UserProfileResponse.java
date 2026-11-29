@@ -1,4 +1,4 @@
-package com.jtalk.userservice.dto.response;
+package com.sadafm.userservice.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.micronaut.core.annotation.Nullable;

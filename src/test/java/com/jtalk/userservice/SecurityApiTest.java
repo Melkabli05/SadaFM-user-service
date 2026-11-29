@@ -1,10 +1,10 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.jtalk.userservice.support.ApiTestBase;
-import com.jtalk.userservice.support.FakeAuth0;
+import com.sadafm.userservice.support.ApiTestBase;
+import com.sadafm.userservice.support.FakeAuth0;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;

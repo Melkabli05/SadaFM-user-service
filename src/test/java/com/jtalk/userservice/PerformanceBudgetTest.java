@@ -1,12 +1,12 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
-import com.jtalk.userservice.support.ApiTestBase;
-import com.jtalk.userservice.support.RedisCommandRecorder;
-import com.jtalk.userservice.support.RedisCommandRecorder.Trace;
+import com.sadafm.userservice.support.ApiTestBase;
+import com.sadafm.userservice.support.RedisCommandRecorder;
+import com.sadafm.userservice.support.RedisCommandRecorder.Trace;
 import io.micronaut.http.HttpRequest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;

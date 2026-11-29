@@ -1,4 +1,4 @@
-package com.jtalk.userservice.domain.enums;
+package com.sadafm.userservice.domain.enums;
 
 public enum ProficiencyLevel {
     BEGINNER,

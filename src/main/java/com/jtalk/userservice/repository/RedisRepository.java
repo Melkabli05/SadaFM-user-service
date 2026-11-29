@@ -1,4 +1,4 @@
-package com.jtalk.userservice.repository;
+package com.sadafm.userservice.repository;
 
 import io.lettuce.core.LettuceFutures;
 import io.lettuce.core.RedisCommandTimeoutException;

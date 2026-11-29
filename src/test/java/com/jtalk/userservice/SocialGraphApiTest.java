@@ -1,6 +1,6 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
-import com.jtalk.userservice.support.ApiTestBase;
+import com.sadafm.userservice.support.ApiTestBase;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
@@ -139,8 +139,8 @@ class SocialGraphApiTest extends ApiTestBase {
         // Enough followers to need more than one 1000-row chunk when the set is rebuilt.
         for (int i = 0; i < 1100; i++) {
             String name = "fan" + i;
-            userRepository.save(new com.jtalk.userservice.domain.entity.User(id(name), username(name), name, null, null, "MA", "en",
-                    com.jtalk.userservice.domain.enums.UserStatus.ACTIVE, null, null));
+            userRepository.save(new com.sadafm.userservice.domain.entity.User(id(name), username(name), name, null, null, "MA", "en",
+                    com.sadafm.userservice.domain.enums.UserStatus.ACTIVE, null, null));
         }
         // The service writes the follows (rather than a bulk insert) so each one gets its own timestamp.
         redis.sync().flushall();

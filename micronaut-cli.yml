@@ -1,5 +1,5 @@
 applicationType: default
-defaultPackage: com.jtalk.userservice
+defaultPackage: com.sadafm.userservice
 testFramework: junit
 sourceLanguage: java
 buildTool: gradle_kotlin

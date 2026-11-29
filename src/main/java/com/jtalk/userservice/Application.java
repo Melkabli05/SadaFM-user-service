@@ -1,4 +1,4 @@
-package com.jtalk.userservice;
+package com.sadafm.userservice;
 
 import io.micronaut.runtime.Micronaut;
 
