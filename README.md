@@ -1,9 +1,13 @@
 # user-service
 
 Identity and social graph for SadaFM: **profiles, the language matrix, language-exchange matchmaking, follows and blocks.**
-The [live-communication-service](https://github.com/Melkabli05/SadaFM) holds only ephemeral room state and bare user UUIDs; this service is where
+The [live-communication-service](https://github.com/Melkabli05/SadaFM-live-communication-service) holds only ephemeral room state and bare user UUIDs; this service is where
 a UUID becomes a name, an avatar, the languages someone speaks and the people they follow.
 Java 25 · Micronaut 5 · PostgreSQL · Redis.
+
+Live at https://sadafm-user-service.onrender.com.
+
+The other SadaFM repos: [SadaFM-frontend](https://github.com/Melkabli05/SadaFM-frontend) (Angular client, deployed to sadafm.com) and [SadaFM-live-communication-service](https://github.com/Melkabli05/SadaFM-live-communication-service) (real-time voice rooms).
 
 ## Structure
 
@@ -144,7 +148,7 @@ Needs JDK 25 and Docker; PostgreSQL and Redis are started by Micronaut Test Reso
 
 ```bash
 export AUTH0_DOMAIN=your-tenant.eu.auth0.com      # your Auth0 tenant, without https://
-export AUTH0_AUDIENCE=https://api.SadaFM.example   # the identifier of the API you created in Auth0
+export AUTH0_AUDIENCE=https://api.jtalk.app   # the Auth0 API identifier (it still carries the old JTalk name — renaming it is a separate migration, and the token's audience must match it exactly)
 ./gradlew run
 ./gradlew test                                   # needs no Auth0: the tests run a fake tenant (support/FakeAuth0)
 ```
@@ -166,7 +170,7 @@ Auth0's `sub` (`auth0|64f...`) is not a UUID, but a user is a UUID here and in t
 
 One-time setup in the Auth0 dashboard:
 
-1. **APIs > Create API**: name it, set the identifier (this is `AUTH0_AUDIENCE`, e.g. `https://api.SadaFM.example`), signing algorithm **RS256**.
+1. **APIs > Create API**: name it, set the identifier (this is `AUTH0_AUDIENCE`, `https://api.jtalk.app` — it still carries the old JTalk name; keep it, the token's audience must match it exactly), signing algorithm **RS256**.
 2. **Applications > Create Application > Single Page Application** for the Angular app; add its URLs (`http://localhost:4200` and the deployed one) to
    Allowed Callback URLs, Allowed Logout URLs and Allowed Web Origins.
 3. **Actions > Library > Build Custom > Login / Post Login**, add the Action below to the Login flow. It gives each user one stable UUID and puts it
@@ -174,6 +178,7 @@ One-time setup in the Auth0 dashboard:
 
    ```js
    exports.onExecutePostLogin = async (event, api) => {
+     // jtalk_id is intentional: existing users' UUIDs live under this key — do not rename it.
      let id = event.user.app_metadata.jtalk_id;
      if (!id) {
        id = require('crypto').randomUUID();
