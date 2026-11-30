@@ -28,3 +28,23 @@ services:
         value: 'https://SadaFM-mocha\.vercel\.app|http://localhost:4200'
       # PostgreSQL is not set here: the "cloud" profile (application-cloud.yml) uses the same Neon database as the live communication
       # service, in a schema of its own (user_service).
+      # PostgreSQL (Neon) and Redis (Upstash): values live in the Render dashboard,
+      # never in the repo. The cloud profile reads them (application-cloud.yml).
+      - key: DATASOURCES_DEFAULT_URL
+        sync: false
+      - key: DATASOURCES_DEFAULT_USERNAME
+        sync: false
+      - key: DATASOURCES_DEFAULT_PASSWORD
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_URL
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_USER
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_PASSWORD
+        sync: false
+      - key: REDIS_URI
+        sync: false
+      # Auth0 Management API (optional): without these, deleting an account skips
+      # removing the Auth0 identity. Create M2M credentials in Auth0 to activate it.
+      - key: AUTH0_MGMT_CLIENT_SECRET
+        sync: false

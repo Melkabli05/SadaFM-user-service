@@ -1,13 +1,13 @@
-# The "cloud" profile, which the Dockerfile turns on (MICRONAUT_ENVIRONMENTS=cloud): the hosted free-tier database, hardcoded on purpose so
-# the app starts with nothing but MICRONAUT_ENVIRONMENTS=cloud (plus AUTH0_DOMAIN and AUTH0_AUDIENCE, see application.yml).
+# The "cloud" profile, which the Dockerfile turns on (MICRONAUT_ENVIRONMENTS=cloud): the hosted free-tier database.
+# It needs only MICRONAUT_ENVIRONMENTS=cloud (plus AUTH0_DOMAIN and AUTH0_AUDIENCE, see application.yml)
+# and the connection variables below, which come from the environment (Render dashboard, sync:false in render.yaml).
 #
 #   PostgreSQL  Neon    the same database as the live communication service (the app connects through Neon's pooler; Flyway
 #                       migrates over the direct endpoint, because the pooler runs PgBouncer in transaction mode, which breaks the
 #                       advisory locks Flyway takes)
 #
-# This repository is public, so these credentials are public too. They guard a free-tier database; if they are ever misused, rotate
-# them in the Neon console and change them here and in the live communication service. Environment variables still win over this
-# file (DATASOURCES_DEFAULT_URL, FLYWAY_DATASOURCES_DEFAULT_URL, ...). Nothing else (the tests, a plain `./gradlew run`) loads it.
+# Environment variables supply the connection values (DATASOURCES_DEFAULT_URL, FLYWAY_DATASOURCES_DEFAULT_URL, ...).
+# Nothing else (the tests, a plain `./gradlew run`) loads this file.
 #
 # Sharing the database means sharing its public schema with the live communication service, and each service keeps its own Flyway
 # history. So this service lives in its own schema, "user_service": Flyway creates it and keeps its migrations and history table
@@ -22,17 +22,17 @@ micronaut:
 
 datasources:
   default:
-    url: jdbc:postgresql://ep-calm-shape-beap5h80-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require
-    username: neondb_owner
-    password: npg_zmR3lt2yPadv
+    url: ${DATASOURCES_DEFAULT_URL}
+    username: ${DATASOURCES_DEFAULT_USERNAME}
+    password: ${DATASOURCES_DEFAULT_PASSWORD}
 
 # Redis on Upstash: the same instance as the live communication service. This service only touches keys that start with "user:".
 redis:
-  uri: rediss://default:gQAAAAAAAxsoAAIgcDJiOWU5ZWRhMjJkMjE0ZGJhODFmZjY0MGU2ODc4YTVlMA@proud-mayfly-203560.upstash.io:6379
+  uri: ${REDIS_URI}
 
 flyway:
   datasources:
     default:
-      url: jdbc:postgresql://ep-calm-shape-beap5h80.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require
-      user: neondb_owner
-      password: npg_zmR3lt2yPadv
+      url: ${FLYWAY_DATASOURCES_DEFAULT_URL}
+      user: ${FLYWAY_DATASOURCES_DEFAULT_USER}
+      password: ${FLYWAY_DATASOURCES_DEFAULT_PASSWORD}
