@@ -28,8 +28,17 @@ micronaut:
         web:
           allowed-origins-regex: ${CORS_ALLOWED_ORIGINS:.*}
           allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-          allowed-headers: [Authorization, Content-Type]
+          # DPoP: the browser sends its proof in this header, so cross-origin calls must be allowed to send it.
+          allowed-headers: [Authorization, Content-Type, DPoP]
           max-age: 3600
+
+# DPoP (RFC 9449) proof verification, bound from DpopProperties. No nonce flow: this service never sends a DPoP-Nonce challenge, so no
+# nonce claim is expected. A proof older than max-proof-age, or more than future-leeway in the future, is rejected.
+dpop:
+  max-proof-age: PT60S
+  future-leeway: PT30S
+  jti-ttl: PT300S
+  allowed-algorithms: [ES256]
 
 # PostgreSQL and Redis connections are intentionally NOT configured here:
 #  - locally (./gradlew run, tests) Micronaut Test Resources starts containers for them;

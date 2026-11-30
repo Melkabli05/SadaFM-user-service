@@ -38,26 +38,30 @@ class PerformanceBudgetTest extends ApiTestBase {
     private Trace batch(List<String> names) {
         List<UUID> ids = names.stream().map(ApiTestBase::id).toList();
         return redisCommands.during(() -> http.retrieve(
-                HttpRequest.POST("/api/v1/users/batch", Map.of("ids", ids)).bearerAuth(token("user0")), MAP_LIST));
+                withDpop(HttpRequest.POST("/api/v1/users/batch", Map.of("ids", ids)), "user0"), MAP_LIST));
     }
 
     @Test
-    void aWholeRoomIsOneRoundTripWhenWarm_andTwoPlusItsWritesWhenCold() {
+    void aWholeRoomIsTwoRoundTripsWhenWarm_andFourAtMostWhenCold() {
         List<String> room = names(50);
         room.forEach(this::register);
 
+        // Two round trips now, not one: DPoP verification claims the proof's jti in Redis before the controller runs, so every
+        // authenticated request costs one SET of its own. The reads are still one pipelined round trip.
         Trace warm = batch(room);
-        assertEquals(1, warm.roundTrips(), "all 50 profiles are read together");
+        assertEquals(2, warm.roundTrips(), "the DPoP replay claim, then all 50 profiles read together");
         assertEquals(50, warm.count("HGETALL"));
-        assertEquals(50, warm.commands().size(), "nothing but the reads");
+        assertEquals(1, warm.count("SET"), "the DPoP replay claim");
+        assertEquals(51, warm.commands().size(), "the reads plus the DPoP replay claim");
 
         redis.sync().flushall();
         Trace cold = batch(room);
         assertEquals(50, cold.count("HGETALL"));
         assertEquals(50, cold.count("EVALSHA"), "each missing profile is stored by digest, not by sending the script 50 times");
         assertEquals(0, cold.count("EVAL"));
-        assertTrue(cold.roundTrips() <= 3, "read, load the script once, store everything together: " + cold);
-        assertEquals(1, batch(room).roundTrips(), "and the next room view is warm again");
+        assertEquals(1, cold.count("SET"), "the DPoP replay claim");
+        assertTrue(cold.roundTrips() <= 4, "claim, read, load the script once, store everything together: " + cold);
+        assertEquals(2, batch(room).roundTrips(), "and the next room view is warm again");
     }
 
     @Test
@@ -72,23 +76,24 @@ class PerformanceBudgetTest extends ApiTestBase {
         batch(room);
 
         assertEquals("user3", redis.sync().hget("user:profile:{" + id("user3") + "}", "displayName"), "stored the slow way instead of failing");
-        assertEquals(1, batch(room).roundTrips());
+        assertEquals(2, batch(room).roundTrips(), "the DPoP replay claim, then the warm read");
     }
 
     @Test
-    void aFollowRepeatedIsOneRoundTripAndNeverTouchesTheDatabaseOrTheProfiles() {
+    void aFollowRepeatedIsTwoRoundTripsAndNeverTouchesTheDatabaseOrTheProfiles() {
         register("alice");
         register("bob");
         follow("alice", "bob");
 
         Trace repeat = redisCommands.during(() -> follow("alice", "bob"));
 
-        assertEquals(List.of("ZCARD", "ZSCORE"), repeat.commands().stream().sorted().toList(), "where alice stands, and nothing else");
-        assertEquals(1, repeat.roundTrips());
+        // Plus the DPoP replay claim, which runs before the controller and so comes first.
+        assertEquals(List.of("SET", "ZCARD", "ZSCORE"), repeat.commands().stream().sorted().toList(), "the DPoP claim, where alice stands, and nothing else");
+        assertEquals(2, repeat.roundTrips());
     }
 
     @Test
-    void aProfilePageIsOneRoundTripWhenItsSetsAreCached() {
+    void aProfilePageIsTwoRoundTripsWhenItsSetsAreCached() {
         register("alice");
         register("bob");
         follow("alice", "bob");
@@ -96,12 +101,12 @@ class PerformanceBudgetTest extends ApiTestBase {
 
         Trace stats = redisCommands.during(() -> social("alice", "bob"));
 
-        assertEquals(1, stats.roundTrips(), "both counts and both relationship flags are read together");
-        assertEquals(List.of("ZCARD", "ZCARD", "ZSCORE", "ZSCORE"), stats.commands().stream().sorted().toList());
+        assertEquals(2, stats.roundTrips(), "the DPoP replay claim, then both counts and both relationship flags read together");
+        assertEquals(List.of("SET", "ZCARD", "ZCARD", "ZSCORE", "ZSCORE"), stats.commands().stream().sorted().toList());
     }
 
     @Test
-    void aFollowerListIsTwoRoundTripsWhateverItsSize() {
+    void aFollowerListIsThreeRoundTripsWhateverItsSize() {
         register("star");
         for (int i = 0; i < 12; i++) {
             register("fan" + i);
@@ -111,13 +116,13 @@ class PerformanceBudgetTest extends ApiTestBase {
 
         Trace page = redisCommands.during(() -> get(userPath("star", "/followers?size=10"), "fan0"));
 
-        assertEquals(2, page.roundTrips(), "the set's page and size together, then the profiles of the page together");
+        assertEquals(3, page.roundTrips(), "the DPoP claim, then the set's page and size together, then the profiles of the page together");
         assertEquals(1, page.count("ZREVRANGE"));
         assertEquals(10, page.count("HGETALL"), "one per person on the page, pipelined");
     }
 
     @Test
-    void aNewFollowIsThreeRoundTripsWhenTheSetsAreCached() {
+    void aNewFollowIsFourRoundTripsWhenTheSetsAreCached() {
         register("alice");
         register("bob");
         social("alice", "alice");   // alice's sets are cached
@@ -125,10 +130,10 @@ class PerformanceBudgetTest extends ApiTestBase {
 
         Trace trace = redisCommands.during(() -> follow("alice", "bob"));
 
-        assertEquals(3, trace.roundTrips(), "where alice stands, then both profiles, then both sets updated together: " + trace);
+        assertEquals(4, trace.roundTrips(), "the DPoP claim, where alice stands, then both profiles, then both sets updated together: " + trace);
         assertEquals(2, trace.count("EVAL"), "both sets are updated");
         assertEquals(2, trace.count("HGETALL"), "both profiles in one read");
-        assertEquals(List.of("ZSCORE", "ZCARD"), trace.commands().subList(0, 2).stream().sorted(java.util.Comparator.reverseOrder()).toList());
+        assertEquals(List.of("ZSCORE", "ZCARD", "SET"), trace.commands().subList(0, 3).stream().sorted(java.util.Comparator.reverseOrder()).toList());
     }
 
     @Test

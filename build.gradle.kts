@@ -27,6 +27,9 @@ dependencies {
     implementation("io.micronaut.problem:micronaut-problem-json")
     implementation("io.micronaut.security:micronaut-security")
     implementation("io.micronaut.security:micronaut-security-jwt")
+    // Nimbus JOSE+JWT directly, for DPoP (RFC 9449) proof verification: Micronaut Security has no native DPoP support, so the proof
+    // (header jwk, thumbprint, ES256 signature) is checked by hand in DpopProofValidator. The version is managed by the platform BOM.
+    implementation("com.nimbusds:nimbus-jose-jwt")
     implementation("io.micronaut.serde:micronaut-serde-jackson")
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
     // Redis: the profile cache and the follow graph (the database stays the source of truth)

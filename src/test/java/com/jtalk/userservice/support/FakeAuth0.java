@@ -3,6 +3,18 @@ package com.sadafm.userservice.support;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSObject;
+import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
@@ -12,11 +24,14 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,6 +68,108 @@ public final class FakeAuth0 {
     /** A valid access token for this user. */
     public static String tokenFor(UUID userId) {
         return sign(baseToken("auth0|" + userId).withClaim(USER_ID_CLAIM, userId.toString()), KEYS);
+    }
+
+    // ---- DPoP (RFC 9449) -------------------------------------------------------------------------------------
+    // Nimbus is used for the proofs because it is the same library the service verifies them with; the Auth0 SDK's proofs are
+    // ES256 over a P-256 key, so the helpers below mint exactly that shape.
+
+    /** A fresh P-256 key pair for DPoP proofs, as the Auth0 SPA SDK generates per browser session. */
+    public static ECKey newDpopKey() {
+        try {
+            return new ECKeyGenerator(Curve.P_256).generate();
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The RFC 7638 thumbprint of the key's public half: the value an access token carries in {@code cnf.jkt}. */
+    public static String dpopKeyThumbprint(ECKey key) {
+        try {
+            return key.toPublicJWK().computeThumbprint().toString();
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A valid access token for this user, bound to a DPoP key via the {@code cnf.jkt} claim. */
+    public static String tokenFor(UUID userId, ECKey dpopKey) {
+        return sign(baseToken("auth0|" + userId)
+                .withClaim(USER_ID_CLAIM, userId.toString())
+                .withClaim("cnf", Map.of("jkt", dpopKeyThumbprint(dpopKey))), KEYS);
+    }
+
+    /** The standard DPoP proof claims for this request, minted now. */
+    public static Map<String, Object> dpopProofClaims(String method, String url, String accessToken) {
+        return dpopProofClaims(method, url, accessToken, Instant.now().getEpochSecond());
+    }
+
+    /** The standard DPoP proof claims for this request, with an explicit {@code iat} (for stale or future proofs). */
+    public static Map<String, Object> dpopProofClaims(String method, String url, String accessToken, long iatEpochSeconds) {
+        return Map.of(
+                "jti", UUID.randomUUID().toString(),
+                "htm", method,
+                "htu", url,
+                "iat", iatEpochSeconds,
+                "ath", athFor(accessToken));
+    }
+
+    /** The standard DPoP proof header: ES256, {@code typ: dpop+jwt}, the key's public half. */
+    public static JWSHeader dpopProofHeader(ECKey key) {
+        return new JWSHeader.Builder(JWSAlgorithm.ES256)
+                .type(new JOSEObjectType("dpop+jwt"))
+                .jwk(key.toPublicJWK())
+                .build();
+    }
+
+    /**
+     * Serializes these proof claims under this header, signed with this key.
+     */
+    public static String signProof(JWSHeader header, Map<String, Object> claims, ECKey signingKey) {
+        try {
+            JWSObject proof = new JWSObject(header, new Payload(claims));
+            proof.sign(new ECDSASigner(signingKey));
+            return proof.serialize();
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * An unsigned proof ({@code alg: none}) for these claims, built by hand: Nimbus's JWS header builder refuses {@code alg: none},
+     * so the compact serialization is assembled from the header and payload JSON directly.
+     */
+    public static String unsignedProof(ECKey key, Map<String, Object> claims) {
+        try {
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("alg", "none");
+            header.put("typ", "dpop+jwt");
+            header.put("jwk", JSONObjectUtils.parse(key.toPublicJWK().toJSONString()));
+            return Base64URL.encode(JSONObjectUtils.toJSONString(header)).toString()
+                    + "." + Base64URL.encode(JSONObjectUtils.toJSONString(claims)).toString() + ".";
+        } catch (java.text.ParseException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A valid DPoP proof for this request, signed with this key. */
+    public static String dpopProofFor(String method, String url, String accessToken, ECKey key) {
+        return signProof(dpopProofHeader(key), dpopProofClaims(method, url, accessToken), key);
+    }
+
+    /** A DPoP proof for this request with an explicit {@code iat}, for stale or future proofs. */
+    public static String dpopProofFor(String method, String url, String accessToken, ECKey key, long iatEpochSeconds) {
+        return signProof(dpopProofHeader(key), dpopProofClaims(method, url, accessToken, iatEpochSeconds), key);
+    }
+
+    /** {@code ath}: the base64url SHA-256 of the access token. */
+    private static String athFor(String accessToken) {
+        try {
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256")
+                    .digest(accessToken.getBytes(StandardCharsets.UTF_8))).toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Everything a good token has except the user-id claim, so a test can leave out or change one thing. */

@@ -3,6 +3,10 @@ package com.sadafm.userservice;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.jwk.ECKey;
 import com.sadafm.userservice.support.ApiTestBase;
 import com.sadafm.userservice.support.FakeAuth0;
 import io.micronaut.http.HttpRequest;
@@ -10,6 +14,7 @@ import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Secure by default: every API call needs an Auth0 access token. The service checks its RS256 signature against the tenant's JWKS, its
  * issuer, its audience, its expiry, and that it names the user by a UUID in the custom claim. All of that is configuration of Micronaut
  * Security; these tests make sure it stays switched on and pointed at the right things.
+ *
+ * <p>Since DPoP enforcement (RFC 9449), a Bearer token alone is never enough: the token must arrive as {@code Authorization: DPoP}
+ * with a valid proof in the {@code DPoP} header, bound to the token by {@code cnf.jkt} and to this request by {@code htm} and
+ * {@code htu}. The tests below pin both the acceptance and every refusal.
  */
 class SecurityApiTest extends ApiTestBase {
 
@@ -45,7 +54,93 @@ class SecurityApiTest extends ApiTestBase {
         assertEquals(id(SOMEONE).toString(), get("/api/v1/users/me", SOMEONE).get("id"));
         assertEquals(id("bob").toString(), get("/api/v1/users/me", "bob").get("id"));
         // The subject is "auth0|<uuid>", which is not a UUID: only the custom claim decides who the caller is.
-        assertEquals(HttpStatus.OK, http.exchange(HttpRequest.GET("/api/v1/users/me").bearerAuth(FakeAuth0.sign(good()))).status());
+        assertEquals(HttpStatus.OK, sendWithDpop(HttpRequest.GET("/api/v1/users/me"), SOMEONE).status());
+    }
+
+    @Test
+    void aBearerTokenIsRefusedEvenWhenItCarriesACnfClaim() {
+        ECKey key = FakeAuth0.newDpopKey();
+        assertEquals(401, statusWith(FakeAuth0.tokenFor(id(SOMEONE), key)), "a DPoP-bound token sent as Bearer");
+        assertEquals(401, statusWith(token(SOMEONE)), "a plain Bearer token, with no proof at all");
+    }
+
+    @Test
+    void aValidProofIsAccepted() {
+        register(SOMEONE);
+        assertEquals(HttpStatus.OK, sendWithDpop(HttpRequest.GET("/api/v1/users/me"), SOMEONE).status());
+    }
+
+    @Test
+    void aProofForAnotherRequestIsRefused() {
+        register(SOMEONE);
+        ECKey key = FakeAuth0.newDpopKey();
+        String accessToken = FakeAuth0.tokenFor(id(SOMEONE), key);
+        String url = baseUrl() + "/api/v1/users/me";
+        long now = Instant.now().getEpochSecond();
+
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("POST", url, accessToken, key), "wrong htm");
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("GET", "https://evil.example.com/api/v1/users/me", accessToken, key),
+                "wrong htu");
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("GET", url, "not-the-token-that-was-sent", key), "wrong ath");
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("GET", url, accessToken, key, now - 120), "stale iat");
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("GET", url, accessToken, key, now + 120), "iat in the future");
+    }
+
+    @Test
+    void aProofCannotBeReused() {
+        register(SOMEONE);
+        ECKey key = FakeAuth0.newDpopKey();
+        String accessToken = FakeAuth0.tokenFor(id(SOMEONE), key);
+        String proof = FakeAuth0.dpopProofFor("GET", baseUrl() + "/api/v1/users/me", accessToken, key);
+
+        assertEquals(HttpStatus.OK, http.exchange(withDpop(HttpRequest.GET("/api/v1/users/me"), accessToken, proof)).status());
+        assertEquals(401, assertThrows(HttpClientResponseException.class,
+                        () -> http.exchange(withDpop(HttpRequest.GET("/api/v1/users/me"), accessToken, proof)))
+                .getStatus().getCode(), "the same jti twice is a replay");
+    }
+
+    @Test
+    void aProofSignedWithAnotherKeyIsRefused() {
+        register(SOMEONE);
+        ECKey bound = FakeAuth0.newDpopKey();
+        ECKey other = FakeAuth0.newDpopKey();
+        String accessToken = FakeAuth0.tokenFor(id(SOMEONE), bound);
+        String url = baseUrl() + "/api/v1/users/me";
+
+        // Well-formed and validly signed, but with a key the token is not bound to: cnf.jkt names the other key.
+        assert401WithProof(accessToken, FakeAuth0.dpopProofFor("GET", url, accessToken, other), "cnf.jkt names another key");
+        // And a proof whose header names the bound key but was signed with another key: the signature itself fails.
+        assert401WithProof(accessToken, FakeAuth0.signProof(FakeAuth0.dpopProofHeader(bound),
+                FakeAuth0.dpopProofClaims("GET", url, accessToken), other), "signed with a key that is not the one in the header");
+    }
+
+    @Test
+    void aProofWithTheWrongTypeOrAlgorithmIsRefused() {
+        register(SOMEONE);
+        ECKey key = FakeAuth0.newDpopKey();
+        String accessToken = FakeAuth0.tokenFor(id(SOMEONE), key);
+        Map<String, Object> claims = FakeAuth0.dpopProofClaims("GET", baseUrl() + "/api/v1/users/me", accessToken);
+
+        JWSHeader wrongType = new JWSHeader.Builder(JWSAlgorithm.ES256).type(JOSEObjectType.JWT).jwk(key.toPublicJWK()).build();
+        assert401WithProof(accessToken, FakeAuth0.signProof(wrongType, claims, key), "typ is not dpop+jwt");
+
+        assert401WithProof(accessToken, FakeAuth0.unsignedProof(key, claims), "alg none is never accepted");
+    }
+
+    @Test
+    void thePublicAvatarAndTheHealthProbesStillAnswerWithoutAToken() {
+        register(SOMEONE);
+        // No picture was uploaded, so the controller answers 404: the request got past security without a token.
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(HttpClientResponseException.class,
+                        () -> http.exchange(HttpRequest.GET("/api/v1/users/" + id(SOMEONE) + "/avatar/1"))).getStatus(),
+                "the avatar picture is public");
+    }
+
+    /** Exchanges this GET with this token and proof, expecting a 401. */
+    private void assert401WithProof(String accessToken, String proof, String why) {
+        assertEquals(401, assertThrows(HttpClientResponseException.class,
+                        () -> http.exchange(withDpop(HttpRequest.GET("/api/v1/users/me"), accessToken, proof)))
+                .getStatus().getCode(), why);
     }
 
     @Test

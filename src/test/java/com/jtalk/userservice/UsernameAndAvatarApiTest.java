@@ -101,8 +101,8 @@ class UsernameAndAvatarApiTest extends ApiTestBase {
         register("sara");
         byte[] picture = image("jpg", 256, 256);
 
-        Map<String, Object> profile = http.retrieve(HttpRequest.PUT("/api/v1/users/me/avatar", picture)
-                .contentType(MediaType.IMAGE_JPEG_TYPE).bearerAuth(token("sara")), MAP);
+        Map<String, Object> profile = http.retrieve(withDpop(HttpRequest.PUT("/api/v1/users/me/avatar", picture)
+                .contentType(MediaType.IMAGE_JPEG_TYPE), "sara"), MAP);
 
         String address = (String) profile.get("avatarUrl");
         assertTrue(UPLOADED.matcher(address).matches(), address);
@@ -211,8 +211,8 @@ class UsernameAndAvatarApiTest extends ApiTestBase {
     // ---- helpers -----------------------------------------------------------------------------------
 
     private String upload(String name, byte[] bytes, MediaType type) {
-        Map<String, Object> profile = http.retrieve(HttpRequest.PUT("/api/v1/users/me/avatar", bytes)
-                .contentType(type).bearerAuth(token(name)), MAP);
+        Map<String, Object> profile = http.retrieve(withDpop(HttpRequest.PUT("/api/v1/users/me/avatar", bytes)
+                .contentType(type), name), MAP);
         return (String) profile.get("avatarUrl");
     }
 

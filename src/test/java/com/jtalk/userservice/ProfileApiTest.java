@@ -23,9 +23,9 @@ class ProfileApiTest extends ApiTestBase {
 
     @Test
     void createReadAndPartiallyUpdateAProfile() {
-        HttpResponse<Map<String, Object>> created = http.exchange(HttpRequest.POST("/api/v1/users/me", Map.of(
+        HttpResponse<Map<String, Object>> created = http.exchange(withDpop(HttpRequest.POST("/api/v1/users/me", Map.of(
                 "username", "sara.k", "displayName", "  Sara K  ", "bio", "I like tea", "avatarUrl", "https://cdn.example.com/sara.png",
-                "countryCode", "MA", "nativeLanguage", "ar")).bearerAuth(token("sara")), MAP);
+                "countryCode", "MA", "nativeLanguage", "ar")), "sara"), MAP);
 
         assertEquals(HttpStatus.CREATED, created.status());
         assertEquals("/api/v1/users/" + id("sara"), created.header("Location"));
@@ -92,12 +92,12 @@ class ProfileApiTest extends ApiTestBase {
                 with(valid, "bio", "x".repeat(301)))) {
             assertProblemOrValidation(bad);
         }
-        assertEquals(HttpStatus.CREATED, http.exchange(HttpRequest.POST("/api/v1/users/me", valid).bearerAuth(token("omar"))).status());
+        assertEquals(HttpStatus.CREATED, http.exchange(withDpop(HttpRequest.POST("/api/v1/users/me", valid), "omar")).status());
     }
 
     private void assertProblemOrValidation(Map<String, Object> body) {
         var ex = org.junit.jupiter.api.Assertions.assertThrows(io.micronaut.http.client.exceptions.HttpClientResponseException.class,
-                () -> http.exchange(HttpRequest.POST("/api/v1/users/me", body).bearerAuth(token("omar"))));
+                () -> http.exchange(withDpop(HttpRequest.POST("/api/v1/users/me", body), "omar")));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus(), body.toString());
     }
 
@@ -192,8 +192,8 @@ class ProfileApiTest extends ApiTestBase {
         register("bob");
         register("carol");
 
-        List<Map<String, Object>> batch = http.retrieve(HttpRequest.POST("/api/v1/users/batch", Map.of("ids",
-                List.of(id("carol"), id("ghost"), id("alice"), id("carol"), id("bob")))).bearerAuth(token("alice")), MAP_LIST);
+        List<Map<String, Object>> batch = http.retrieve(withDpop(HttpRequest.POST("/api/v1/users/batch", Map.of("ids",
+                List.of(id("carol"), id("ghost"), id("alice"), id("carol"), id("bob")))), "alice"), MAP_LIST);
 
         assertEquals(ids("carol", "alice", "bob"), batch.stream().map(u -> (String) u.get("id")).toList(),
                 "asked order, the duplicate and the unknown id dropped");
@@ -210,7 +210,7 @@ class ProfileApiTest extends ApiTestBase {
 
     private void assertProblemOrBadRequest(Map<String, Object> body) {
         var ex = org.junit.jupiter.api.Assertions.assertThrows(io.micronaut.http.client.exceptions.HttpClientResponseException.class,
-                () -> http.exchange(HttpRequest.POST("/api/v1/users/batch", body).bearerAuth(token("alice"))));
+                () -> http.exchange(withDpop(HttpRequest.POST("/api/v1/users/batch", body), "alice")));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
 

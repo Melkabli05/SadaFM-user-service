@@ -53,8 +53,8 @@ class ProfileCacheTest extends ApiTestBase {
         }
         redis.sync().flushall();
 
-        http.retrieve(io.micronaut.http.HttpRequest.POST("/api/v1/users/batch", Map.of("ids", List.of(id("alice"), id("bob"), id("carol"))))
-                .bearerAuth(token("alice")), MAP_LIST);
+        http.retrieve(withDpop(io.micronaut.http.HttpRequest.POST("/api/v1/users/batch", Map.of("ids", List.of(id("alice"), id("bob"), id("carol")))),
+                "alice"), MAP_LIST);
 
         for (String name : List.of("alice", "bob", "carol")) {
             assertEquals(name, redis.sync().hget(key(name), "displayName"));

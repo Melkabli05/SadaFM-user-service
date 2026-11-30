@@ -97,13 +97,13 @@ class LanguageApiTest extends ApiTestBase {
         register("alice", "en");
         learn("alice", "ar", null);
 
-        Map<String, Object> afterRemoval = http.retrieve(HttpRequest.DELETE("/api/v1/users/me/languages/ar").bearerAuth(token("alice")), MAP);
+        Map<String, Object> afterRemoval = http.retrieve(withDpop(HttpRequest.DELETE("/api/v1/users/me/languages/ar"), "alice"), MAP);
         assertEquals(List.of(), afterRemoval.get("learningLanguages"));
 
         assertProblem(HttpStatus.UNPROCESSABLE_ENTITY, "primary-language-required",
-                () -> http.exchange(HttpRequest.DELETE("/api/v1/users/me/languages/en").bearerAuth(token("alice"))));
+                () -> http.exchange(withDpop(HttpRequest.DELETE("/api/v1/users/me/languages/en"), "alice")));
         assertProblem(HttpStatus.NOT_FOUND, "language-not-found",
-                () -> http.exchange(HttpRequest.DELETE("/api/v1/users/me/languages/ja").bearerAuth(token("alice"))));
+                () -> http.exchange(withDpop(HttpRequest.DELETE("/api/v1/users/me/languages/ja"), "alice")));
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.sadafm.userservice.support;
 
+import com.nimbusds.jose.jwk.ECKey;
 import com.sadafm.userservice.repository.UserRepository;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -11,6 +13,7 @@ import io.micronaut.http.client.BlockingHttpClient;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -29,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * Shared plumbing for end-to-end tests: real PostgreSQL and Redis (Test Resources). Users are written as names ("alice"); {@link #id(String)}
  * turns each into a stable UUID, which is what the API works with, and {@link #token(String)} signs the bearer token that names them.
+ * The request helpers below attach the DPoP proof that token needs: a Bearer token alone is refused since DPoP enforcement.
  */
 // Not transactional: a test method would otherwise run in a transaction the HTTP server (another connection) can never see into.
 @MicronautTest(transactional = false)
@@ -47,6 +51,9 @@ public abstract class ApiTestBase implements TestPropertyProvider {
 
     @Inject
     protected StatefulRedisConnection<String, String> redis;
+
+    @Inject
+    protected EmbeddedServer server;
 
     protected BlockingHttpClient http;
 
@@ -85,29 +92,60 @@ public abstract class ApiTestBase implements TestPropertyProvider {
     }
 
     protected Map<String, Object> register(String name, String nativeLanguage) {
-        return http.retrieve(HttpRequest.POST("/api/v1/users/me", Map.of(
-                "username", username(name), "displayName", name, "countryCode", "MA", "nativeLanguage", nativeLanguage))
-                .bearerAuth(token(name)), MAP);
+        return http.retrieve(withDpop(HttpRequest.POST("/api/v1/users/me", Map.of(
+                "username", username(name), "displayName", name, "countryCode", "MA", "nativeLanguage", nativeLanguage)), name), MAP);
     }
 
     protected Map<String, Object> get(String path, String asUser) {
-        return http.retrieve(HttpRequest.GET(path).bearerAuth(token(asUser)), MAP);
+        return http.retrieve(withDpop(HttpRequest.GET(path), asUser), MAP);
     }
 
     protected List<Map<String, Object>> getList(String path, String asUser) {
-        return http.retrieve(HttpRequest.GET(path).bearerAuth(token(asUser)), MAP_LIST);
+        return http.retrieve(withDpop(HttpRequest.GET(path), asUser), MAP_LIST);
     }
 
     protected HttpResponse<?> send(MutableHttpRequest<?> request, String asUser) {
-        return http.exchange(request.bearerAuth(token(asUser)));
+        return http.exchange(withDpop(request, asUser));
     }
 
     protected Map<String, Object> post(String path, String asUser, Object body) {
-        return http.retrieve(HttpRequest.POST(path, body).bearerAuth(token(asUser)), MAP);
+        return http.retrieve(withDpop(HttpRequest.POST(path, body), asUser), MAP);
     }
 
     protected Map<String, Object> patch(String path, String asUser, Object body) {
-        return http.retrieve(HttpRequest.PATCH(path, body).bearerAuth(token(asUser)), MAP);
+        return http.retrieve(withDpop(HttpRequest.PATCH(path, body), asUser), MAP);
+    }
+
+    // ---- DPoP (RFC 9449) ----------------------------------------------------------------------------------
+    // Since DPoP enforcement, a Bearer token alone is refused: every authenticated call must prove possession of the key its
+    // token is bound to. The shared helpers attach a fresh proof, so the existing tests keep working unchanged; tests that need a
+    // missing, stale or forged proof build the request by hand (see SecurityApiTest).
+
+    /** The public URL of this test server: what a DPoP proof's {@code htu} must name. */
+    protected String baseUrl() {
+        return "http://localhost:" + server.getPort();
+    }
+
+    /**
+     * Attaches a valid DPoP proof to this request for this user: a fresh P-256 key, an access token bound to it via
+     * {@code cnf.jkt}, and a proof for this request's method and URL. A fresh key per call also means a fresh {@code jti}, so no
+     * two calls share a proof.
+     */
+    protected <T> MutableHttpRequest<T> withDpop(MutableHttpRequest<T> request, String asUser) {
+        ECKey key = FakeAuth0.newDpopKey();
+        String accessToken = FakeAuth0.tokenFor(id(asUser), key);
+        String proof = FakeAuth0.dpopProofFor(request.getMethod().name(), baseUrl() + request.getPath(), accessToken, key);
+        return withDpop(request, accessToken, proof);
+    }
+
+    /** Attaches this access token and this proof, for tests that mint one or the other by hand. */
+    protected <T> MutableHttpRequest<T> withDpop(MutableHttpRequest<T> request, String accessToken, String proof) {
+        return request.header(HttpHeaders.AUTHORIZATION, "DPoP " + accessToken).header("DPoP", proof);
+    }
+
+    /** Exchanges this request with a valid DPoP proof for this user. */
+    protected HttpResponse<?> sendWithDpop(MutableHttpRequest<?> request, String asUser) {
+        return http.exchange(withDpop(request, asUser));
     }
 
     protected static String userPath(String name, String suffix) {
