@@ -10,6 +10,7 @@ import com.sadafm.userservice.notification.repository.NotificationStore;
 import com.sadafm.userservice.notification.service.NotificationService;
 import com.sadafm.userservice.notification.service.NotificationStreamRegistry;
 import com.sadafm.userservice.notification.service.WebPushService;
+import com.sadafm.userservice.preferences.service.NotificationPreferences;
 import com.sadafm.userservice.profile.dto.UserSummaryResponse;
 import com.sadafm.userservice.profile.service.ProfileDirectory;
 import com.sadafm.userservice.shared.config.ProblemType;
@@ -68,6 +69,7 @@ class NotificationServiceImpl implements NotificationService {
     private final NotificationStreamRegistry streamRegistry;
     private final WebPushService webPush;
     private final NotificationProperties properties;
+    private final NotificationPreferences preferences;
 
     @Override
     public CursoredPage<NotificationResponse> listInbox(
@@ -214,7 +216,8 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     public DispatchNotificationResponse dispatchInternal(InternalDispatchNotificationRequest request) {
-        List<UUID> recipients = resolveRecipients(request);
+        List<UUID> recipients = preferences.filterAllowedRecipients(resolveRecipients(request),
+                NotificationPreferences.Kind.valueOf(request.type().name()), request.actorId());
         if (recipients.isEmpty()) {
             return new DispatchNotificationResponse(0, false);
         }

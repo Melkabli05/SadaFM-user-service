@@ -29,7 +29,8 @@ micronaut:
           allowed-origins-regex: ${CORS_ALLOWED_ORIGINS:.*}
           allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
           # DPoP: the browser sends its proof in this header, so cross-origin calls must be allowed to send it.
-          allowed-headers: [Authorization, Content-Type, DPoP, Last-Event-ID]
+          allowed-headers: [Authorization, Content-Type, DPoP, Last-Event-ID, If-None-Match]
+          exposed-headers: [ETag]
           max-age: 3600
 
 # DPoP (RFC 9449) proof verification, bound from DpopProperties. No nonce flow: this service never sends a DPoP-Nonce challenge, so no

@@ -250,7 +250,7 @@ class NotificationServiceSecurityTest {
         };
 
         return new NotificationServiceImpl(
-                store, relationships, userSvc, registry, webPush, defaultProps());
+                store, relationships, userSvc, registry, webPush, defaultProps(), (recipients, kind, actorId) -> recipients);
     }
 
     private static NotificationProperties defaultProps() {

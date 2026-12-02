@@ -1,5 +1,7 @@
 package com.sadafm.userservice;
 
+import com.sadafm.userservice.preferences.service.NotificationPreferences;
+import com.sadafm.userservice.preferences.service.PresencePreferences;
 import com.sadafm.userservice.profile.dto.UserSummaryResponse;
 import com.sadafm.userservice.profile.event.UserDeletedEvent;
 import com.sadafm.userservice.profile.service.ProfileDirectory;
@@ -60,13 +62,17 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage(ROOT + "notification..");
 
     @ArchTest
+    static final ArchRule preferences_boundary = onlyContractsCross("preferences", NotificationPreferences.class,
+            NotificationPreferences.Kind.class, PresencePreferences.class);
+
+    @ArchTest
     static final ArchRule feature_layout = classes().that().doNotHaveSimpleName("Application")
             .should().resideInAnyPackage(ROOT + "profile.*..", ROOT + "social.*..",
-                    ROOT + "notification.*..", ROOT + "shared.*..");
+                    ROOT + "notification.*..", ROOT + "preferences.*..", ROOT + "shared.*..");
 
     @ArchTest
     static final ArchRule shared_has_no_feature_dependencies = noClasses().that().resideInAPackage(ROOT + "shared..")
-            .should().dependOnClassesThat().resideInAnyPackage(ROOT + "profile..", ROOT + "social..", ROOT + "notification..");
+            .should().dependOnClassesThat().resideInAnyPackage(ROOT + "profile..", ROOT + "social..", ROOT + "notification..", ROOT + "preferences..");
 
     @ArchTest
     static final ArchRule repository_implementations_are_hidden = classes().that().resideInAPackage("..repository")

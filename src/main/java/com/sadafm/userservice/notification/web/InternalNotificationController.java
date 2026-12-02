@@ -4,6 +4,7 @@ import com.sadafm.userservice.notification.config.NotificationProperties;
 import com.sadafm.userservice.notification.dto.DispatchNotificationResponse;
 import com.sadafm.userservice.notification.dto.InternalDispatchNotificationRequest;
 import com.sadafm.userservice.notification.service.NotificationService;
+import com.sadafm.userservice.preferences.service.PresencePreferences;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
@@ -16,10 +17,14 @@ import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.validation.Validated;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Service-to-service notification dispatch endpoint called by {@code live-communication-service}.
@@ -34,6 +39,17 @@ class InternalNotificationController {
 
     private final NotificationService notifications;
     private final NotificationProperties properties;
+    private final PresencePreferences presencePreferences;
+
+    @Post("/presence-visibility")
+    HttpResponse<List<UUID>> visibleUsers(
+            @Nullable @Header("X-Internal-Service-Secret") String providedSecret,
+            @Body @Size(max = 500) List<@NotNull UUID> userIds) {
+        if (!isAuthorized(providedSecret)) {
+            return HttpResponse.unauthorized();
+        }
+        return HttpResponse.ok(presencePreferences.visibleUsers(userIds));
+    }
 
     @Post("/dispatch")
     HttpResponse<DispatchNotificationResponse> dispatch(
