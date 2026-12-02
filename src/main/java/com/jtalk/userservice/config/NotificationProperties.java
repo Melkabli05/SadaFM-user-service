@@ -10,6 +10,7 @@ import java.time.Duration;
 @ConfigurationProperties("notifications")
 public record NotificationProperties(
         @Nullable String internalSecret,
+        @Nullable String previousInternalSecret,
         @Nullable String vapidPublicKey,
         @Nullable String vapidPrivateKey,
         @Bindable(defaultValue = "mailto:notifications@sadafm.app") String vapidSubject,

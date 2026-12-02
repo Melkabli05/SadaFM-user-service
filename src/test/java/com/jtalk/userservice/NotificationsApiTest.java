@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NotificationsApiTest extends ApiTestBase {
 
     private static final String INTERNAL_SECRET = "test-internal-secret-current";
+    private static final String PREVIOUS_SECRET = "test-internal-secret-previous";
 
     @Inject
     NotificationRepository notificationRepository;
@@ -51,6 +52,7 @@ class NotificationsApiTest extends ApiTestBase {
     public Map<String, String> getProperties() {
         Map<String, String> props = new HashMap<>(FakeAuth0.properties());
         props.put("notifications.internal-secret", INTERNAL_SECRET);
+        props.put("notifications.previous-internal-secret", PREVIOUS_SECRET);
         props.put("notifications.sse-heartbeat-interval", "PT2S");
         return props;
     }
@@ -133,7 +135,7 @@ class NotificationsApiTest extends ApiTestBase {
         // Second HOST_WENT_LIVE within 30 min is deduplicated
         Map<String, Object> deduped = http.retrieve(
                 HttpRequest.POST("/api/v1/notifications/internal/dispatch", payload)
-                        .header("X-Internal-Service-Secret", INTERNAL_SECRET),
+                        .header("X-Internal-Service-Secret", PREVIOUS_SECRET),
                 MAP);
         assertEquals(0, ((Number) deduped.get("delivered")).intValue());
         assertEquals(true, deduped.get("deduplicated"));

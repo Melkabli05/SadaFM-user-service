@@ -23,7 +23,7 @@ import java.security.MessageDigest;
 
 /**
  * Service-to-service notification dispatch endpoint called by {@code live-communication-service}.
- * Never exposed via Vercel rewrites; authenticated via {@code X-Internal-Service-Secret}.
+ * Never exposed via Vercel rewrites; authenticated via {@code X-Internal-Service-Secret} with dual-secret rotation.
  */
 @Controller("/api/v1/notifications/internal")
 @Secured(SecurityRule.IS_ANONYMOUS)
@@ -46,12 +46,19 @@ class InternalNotificationController {
     }
 
     private boolean isAuthorized(@Nullable String providedSecret) {
-        String expected = properties.internalSecret();
-        if (providedSecret == null || providedSecret.isBlank() || expected == null || expected.isBlank()) {
+        if (providedSecret == null || providedSecret.isBlank()) {
+            return false;
+        }
+        return matchesSecret(providedSecret, properties.internalSecret())
+                || matchesSecret(providedSecret, properties.previousInternalSecret());
+    }
+
+    private static boolean matchesSecret(String provided, @Nullable String expected) {
+        if (expected == null || expected.isBlank()) {
             return false;
         }
         return MessageDigest.isEqual(
-                providedSecret.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8),
                 expected.getBytes(StandardCharsets.UTF_8));
     }
 }

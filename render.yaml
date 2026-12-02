@@ -48,8 +48,10 @@ services:
       # removing the Auth0 identity. Create M2M credentials in Auth0 to activate it.
       - key: AUTH0_MGMT_CLIENT_SECRET
         sync: false
-      # Internal notification dispatch secret.
+      # Internal notification dispatch secret (plus optional previous secret for zero-downtime rotation).
       - key: NOTIFICATIONS_INTERNAL_SECRET
+        sync: false
+      - key: NOTIFICATIONS_PREVIOUS_INTERNAL_SECRET
         sync: false
       # Web Push VAPID keys (RFC 8292) for offline OS push notifications.
       - key: VAPID_PUBLIC_KEY
