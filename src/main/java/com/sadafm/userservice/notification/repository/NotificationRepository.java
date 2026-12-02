@@ -1,6 +1,7 @@
 package com.sadafm.userservice.notification.repository;
 
 import com.sadafm.userservice.notification.domain.Notification;
+import com.sadafm.userservice.notification.domain.NotificationType;
 import io.micronaut.data.annotation.Query;
 import io.micronaut.data.jdbc.annotation.JdbcRepository;
 import io.micronaut.data.model.CursoredPage;
@@ -9,6 +10,7 @@ import io.micronaut.data.model.query.builder.sql.Dialect;
 import io.micronaut.data.repository.CrudRepository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,5 +57,11 @@ interface NotificationRepository extends CrudRepository<Notification, UUID> {
             """)
     int deleteExpired(Instant readBefore, Instant unreadBefore);
 
+    int deleteByIdAndRecipientId(UUID id, UUID recipientId);
+
     int deleteByRecipientId(UUID recipientId);
+
+    int deleteByRecipientIdAndReadFalse(UUID recipientId);
+
+    int deleteByRecipientIdAndTypeIn(UUID recipientId, Collection<NotificationType> types);
 }

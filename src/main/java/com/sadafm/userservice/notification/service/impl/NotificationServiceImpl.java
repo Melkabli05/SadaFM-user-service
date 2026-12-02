@@ -15,6 +15,7 @@ import com.sadafm.userservice.profile.service.ProfileDirectory;
 import com.sadafm.userservice.shared.config.ProblemType;
 import com.sadafm.userservice.shared.config.UserConstants;
 import com.sadafm.userservice.social.service.SocialRelationships;
+import com.sadafm.userservice.notification.domain.Notification;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
 import io.micronaut.data.model.CursoredPageable;
@@ -30,7 +31,6 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -54,6 +54,13 @@ class NotificationServiceImpl implements NotificationService {
     private static final int REPLAY_LIMIT = 100;
     private static final int BLOCK_QUERY_BATCH_SIZE = 1000;
     private static final Pattern AVATAR_PATTERN = Pattern.compile(UserConstants.AVATAR_PATTERN);
+    private static final List<NotificationType> ROOM_NOTIFICATION_TYPES = List.of(
+            NotificationType.HOST_WENT_LIVE,
+            NotificationType.ROOM_DIRECT_INVITE);
+    private static final List<NotificationType> SOCIAL_NOTIFICATION_TYPES = List.of(
+            NotificationType.COMMENT_MENTION,
+            NotificationType.COMMENT_REPLY,
+            NotificationType.NEW_FOLLOWER);
 
     private final NotificationStore store;
     private final SocialRelationships relationships;
@@ -68,12 +75,12 @@ class NotificationServiceImpl implements NotificationService {
         int clampedSize = Math.clamp(size, 1, 50);
         CursoredPageable pageable = afterCreatedAt != null && afterId != null
                 ? CursoredPageable.from(
-                0,
-                Pageable.Cursor.of(afterCreatedAt, afterId),
-                Pageable.Mode.CURSOR_NEXT,
-                clampedSize,
-                NEWEST_FIRST,
-                false)
+                        0,
+                        Pageable.Cursor.of(afterCreatedAt, afterId),
+                        Pageable.Mode.CURSOR_NEXT,
+                        clampedSize,
+                        NEWEST_FIRST,
+                        false)
                 : CursoredPageable.from(clampedSize, NEWEST_FIRST);
         return store.findByRecipientId(recipientId, pageable).map(NotificationResponse::from);
     }
@@ -112,10 +119,45 @@ class NotificationServiceImpl implements NotificationService {
     @Override
     public void markAllRead(UUID recipientId) {
         store.markAllRead(recipientId);
-        try {
-            store.setUnreadCount(recipientId, 0L);
-        } catch (RuntimeException e) {
-            log.warn("Could not reset cached unread count for {}", recipientId, e);
+        resetUnreadCache(recipientId);
+    }
+
+    @Override
+    public void deleteNotification(UUID recipientId, UUID notificationId) {
+        int deleted = store.deleteByIdAndRecipientId(notificationId, recipientId);
+        if (deleted > 0) {
+            refreshUnreadCache(recipientId);
+        }
+    }
+
+    @Override
+    public void clearNotifications(UUID recipientId, @Nullable String filter) {
+        String normalized = filter == null || filter.isBlank()
+                ? "all"
+                : filter.trim().toLowerCase(Locale.ROOT);
+        switch (normalized) {
+            case "all" -> {
+                store.deleteByRecipientId(recipientId);
+                resetUnreadCache(recipientId);
+            }
+            case "unread" -> {
+                store.deleteByRecipientIdAndReadFalse(recipientId);
+                resetUnreadCache(recipientId);
+            }
+            case "live" -> {
+                int deleted = store.deleteByRecipientIdAndTypeIn(recipientId, ROOM_NOTIFICATION_TYPES);
+                if (deleted > 0) {
+                    refreshUnreadCache(recipientId);
+                }
+            }
+            case "social" -> {
+                int deleted = store.deleteByRecipientIdAndTypeIn(recipientId, SOCIAL_NOTIFICATION_TYPES);
+                if (deleted > 0) {
+                    refreshUnreadCache(recipientId);
+                }
+            }
+            default -> throw ProblemType.INVALID_INPUT.because(
+                    "Notification clear filter must be one of: all, unread, live, social");
         }
     }
 
@@ -177,9 +219,7 @@ class NotificationServiceImpl implements NotificationService {
             return new DispatchNotificationResponse(0, false);
         }
 
-        List<String> claimedDedupKeys = new ArrayList<>();
-        List<UUID> eligibleRecipients = filterDeduplicated(
-                request.type(), request.actorId(), request.referenceId(), recipients, claimedDedupKeys);
+        List<UUID> eligibleRecipients = filterDeduplicated(request.type(), request.actorId(), request.referenceId(), recipients);
         if (eligibleRecipients.isEmpty()) {
             return new DispatchNotificationResponse(0, true);
         }
@@ -189,25 +229,18 @@ class NotificationServiceImpl implements NotificationService {
         String body = clamp(request.body(), 280);
         Instant now = Instant.now();
 
-        Map<UUID, UUID> insertedIds;
-        try {
-            insertedIds = store.insertBatch(
-                    eligibleRecipients,
-                    request.actorId(),
-                    actor.name(),
-                    actor.avatar(),
-                    request.type(),
-                    request.referenceId(),
-                    title,
-                    body,
-                    now);
-        } catch (RuntimeException e) {
-            releaseDedupQuietly(claimedDedupKeys);
-            throw e;
-        }
+        Map<UUID, UUID> insertedIds = store.insertBatch(
+                eligibleRecipients,
+                request.actorId(),
+                actor.name(),
+                actor.avatar(),
+                request.type(),
+                request.referenceId(),
+                title,
+                body,
+                now);
 
         if (insertedIds.isEmpty()) {
-            releaseDedupQuietly(claimedDedupKeys);
             return new DispatchNotificationResponse(0, false);
         }
 
@@ -244,6 +277,23 @@ class NotificationServiceImpl implements NotificationService {
             log.info("Pruned {} expired notification row(s)", deleted);
         }
         return deleted;
+    }
+
+    private void resetUnreadCache(UUID recipientId) {
+        try {
+            store.setUnreadCount(recipientId, 0L);
+        } catch (RuntimeException e) {
+            log.warn("Could not reset cached unread count for {}", recipientId, e);
+        }
+    }
+
+    private void refreshUnreadCache(UUID recipientId) {
+        long unread = store.countByRecipientIdAndReadFalse(recipientId);
+        try {
+            store.setUnreadCount(recipientId, unread);
+        } catch (RuntimeException e) {
+            log.warn("Could not refresh cached unread count for {}", recipientId, e);
+        }
     }
 
     private List<UUID> resolveRecipients(InternalDispatchNotificationRequest request) {
@@ -287,19 +337,18 @@ class NotificationServiceImpl implements NotificationService {
             String title,
             @Nullable String body,
             Instant now) {
-        Map<UUID, NotificationResponse> pushTargets = new LinkedHashMap<>();
+        Map<UUID, NotificationResponse> offlineForPush = new LinkedHashMap<>();
         insertedIds.forEach((recipientId, notificationId) -> {
             NotificationResponse payload = new NotificationResponse(
                     notificationId, actorId, actor.name(), actor.avatar(), type, referenceId, title, body, false, now);
             if (streamRegistry.isOnline(recipientId)) {
                 streamRegistry.emit(recipientId, payload);
-            }
-            if (type.supportsWebPush()) {
-                pushTargets.put(recipientId, payload);
+            } else if (type.supportsWebPush()) {
+                offlineForPush.put(recipientId, payload);
             }
         });
-        if (!pushTargets.isEmpty()) {
-            webPush.sendBatch(pushTargets);
+        if (!offlineForPush.isEmpty()) {
+            webPush.sendBatch(offlineForPush);
         }
     }
 
@@ -313,36 +362,18 @@ class NotificationServiceImpl implements NotificationService {
     }
 
     private List<UUID> filterDeduplicated(
-            NotificationType type,
-            UUID actorId,
-            @Nullable UUID referenceId,
-            List<UUID> recipients,
-            List<String> claimedDedupKeys) {
+            NotificationType type, UUID actorId, @Nullable UUID referenceId, List<UUID> recipients) {
         Duration ttl = dedupTtl(type);
         if (ttl == null) {
             return recipients;
         }
         if (type == NotificationType.HOST_WENT_LIVE) {
             String key = NotificationService.buildDedupKey(type, actorId, referenceId, null);
-            if (!tryClaimDedup(key, ttl)) {
-                return List.of();
-            }
-            if (!key.isEmpty()) {
-                claimedDedupKeys.add(key);
-            }
-            return recipients;
+            return tryClaimDedup(key, ttl) ? recipients : List.of();
         }
-        List<UUID> eligible = new ArrayList<>(recipients.size());
-        for (UUID id : recipients) {
-            String key = NotificationService.buildDedupKey(type, actorId, referenceId, id);
-            if (tryClaimDedup(key, ttl)) {
-                if (!key.isEmpty()) {
-                    claimedDedupKeys.add(key);
-                }
-                eligible.add(id);
-            }
-        }
-        return eligible;
+        return recipients.stream()
+                .filter(id -> tryClaimDedup(NotificationService.buildDedupKey(type, actorId, referenceId, id), ttl))
+                .toList();
     }
 
     private boolean tryClaimDedup(String key, Duration ttl) {
@@ -354,16 +385,6 @@ class NotificationServiceImpl implements NotificationService {
         } catch (RuntimeException e) {
             log.warn("Redis deduplication failed for {}; allowing notification through", key, e);
             return true;
-        }
-    }
-
-    private void releaseDedupQuietly(List<String> keys) {
-        for (String key : keys) {
-            try {
-                store.clearDedup(key);
-            } catch (RuntimeException e) {
-                log.warn("Failed to release notification dedup key {}", key, e);
-            }
         }
     }
 

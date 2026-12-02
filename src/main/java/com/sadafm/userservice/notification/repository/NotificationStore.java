@@ -59,6 +59,18 @@ public class NotificationStore {
         return notifications.deleteByRecipientId(recipientId);
     }
 
+    public int deleteByIdAndRecipientId(UUID id, UUID recipientId) {
+        return notifications.deleteByIdAndRecipientId(id, recipientId);
+    }
+
+    public int deleteByRecipientIdAndReadFalse(UUID recipientId) {
+        return notifications.deleteByRecipientIdAndReadFalse(recipientId);
+    }
+
+    public int deleteByRecipientIdAndTypeIn(UUID recipientId, Collection<NotificationType> types) {
+        return notifications.deleteByRecipientIdAndTypeIn(recipientId, types);
+    }
+
     public void saveSubscription(UUID id, UUID userId, String endpoint, String p256dhKey, String authSecret,
                 @Nullable String platform, Instant createdAt) {
         subscriptions.upsert(id, userId, endpoint, p256dhKey, authSecret, platform, createdAt);

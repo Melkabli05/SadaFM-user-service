@@ -1,10 +1,10 @@
 package com.sadafm.userservice.notification.service;
 
 import com.sadafm.userservice.notification.domain.NotificationType;
-import com.sadafm.userservice.notification.dto.DispatchNotificationResponse;
 import com.sadafm.userservice.notification.dto.InternalDispatchNotificationRequest;
-import com.sadafm.userservice.notification.dto.NotificationResponse;
 import com.sadafm.userservice.notification.dto.PushSubscriptionRequest;
+import com.sadafm.userservice.notification.dto.DispatchNotificationResponse;
+import com.sadafm.userservice.notification.dto.NotificationResponse;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
 import io.micronaut.validation.Validated;
@@ -30,6 +30,10 @@ public interface NotificationService {
     void markRead(@NotNull UUID recipientId, @NotNull UUID notificationId);
 
     void markAllRead(@NotNull UUID recipientId);
+
+    void deleteNotification(@NotNull UUID recipientId, @NotNull UUID notificationId);
+
+    void clearNotifications(@NotNull UUID recipientId, @Nullable String filter);
 
     List<NotificationResponse> replayMissed(@NotNull UUID recipientId, @NotBlank String lastEventId);
 

@@ -101,6 +101,20 @@ class NotificationController {
         notifications.markAllRead(userId);
     }
 
+    @Delete("/{id}")
+    @Status(HttpStatus.NO_CONTENT)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    void deleteNotification(@CurrentUser UUID userId, UUID id) {
+        notifications.deleteNotification(userId, id);
+    }
+
+    @Delete
+    @Status(HttpStatus.NO_CONTENT)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    void clearNotifications(@CurrentUser UUID userId, @Nullable @QueryValue String filter) {
+        notifications.clearNotifications(userId, filter);
+    }
+
     @Get(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM)
     Flux<Event<?>> stream(@CurrentUser UUID userId, @Nullable @Header("Last-Event-ID") String lastEventId) {
         Flux<Event<NotificationResponse>> notificationsFlux = Flux.defer(() -> {
