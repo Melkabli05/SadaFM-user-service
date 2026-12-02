@@ -62,6 +62,9 @@ class SecurityApiTest extends ApiTestBase {
         ECKey key = FakeAuth0.newDpopKey();
         assertEquals(401, statusWith(FakeAuth0.tokenFor(id(SOMEONE), key)), "a DPoP-bound token sent as Bearer");
         assertEquals(401, statusWith(token(SOMEONE)), "a plain Bearer token, with no proof at all");
+        assertEquals(401, assertThrows(HttpClientResponseException.class,
+                () -> http.exchange(HttpRequest.GET("/api/v1/notifications/stream").bearerAuth(token(SOMEONE))))
+                .getStatus().getCode(), "SSE stream rejects Bearer token without DPoP proof");
     }
 
     @Test
@@ -174,7 +177,14 @@ class SecurityApiTest extends ApiTestBase {
                 HttpRequest.POST("/api/v1/users/" + UUID.randomUUID() + "/follow", ""),
                 HttpRequest.GET("/api/v1/users/" + UUID.randomUUID() + "/followers"),
                 HttpRequest.POST("/api/v1/users/" + UUID.randomUUID() + "/block", ""),
-                HttpRequest.GET("/api/v1/users/me/blocks"))) {
+                HttpRequest.GET("/api/v1/users/me/blocks"),
+                HttpRequest.GET("/api/v1/notifications"),
+                HttpRequest.GET("/api/v1/notifications/unread-count"),
+                HttpRequest.GET("/api/v1/notifications/stream"),
+                HttpRequest.PATCH("/api/v1/notifications/" + UUID.randomUUID() + "/read", ""),
+                HttpRequest.POST("/api/v1/notifications/mark-all-read", ""),
+                HttpRequest.POST("/api/v1/notifications/push-subscriptions", Map.of()),
+                HttpRequest.DELETE("/api/v1/notifications/push-subscriptions"))) {
             assertEquals(HttpStatus.UNAUTHORIZED,
                     assertThrows(HttpClientResponseException.class, () -> http.exchange(request)).getStatus(), request.getUri().toString());
         }

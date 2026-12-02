@@ -5,6 +5,8 @@ public final class UserConstants {
 
     /** The PostgreSQL schema this service owns (the Neon database is shared with the live communication service). */
     public static final String SCHEMA = "user_service";
+    /** Isolated PostgreSQL schema for persistent notifications and push subscriptions. */
+    public static final String NOTIFICATIONS_SCHEMA = "notifications_schema";
 
     /** Lowercase letters, digits, underscore and dot: the same rule the database checks. */
     public static final String USERNAME_PATTERN = "^[a-z0-9_.]{3,30}$";
@@ -24,6 +26,8 @@ public final class UserConstants {
     public static final String NOT_BLANK_PATTERN = ".*\\S.*";
 
     public static final int MAX_PAGE_SIZE = 100;
+    public static final int DEFAULT_NOTIFICATIONS_PAGE_SIZE = 20;
+    public static final int MAX_NOTIFICATIONS_PAGE_SIZE = 50;
     /** How many profiles one batch lookup may resolve: a voice room with a full stage and a few hundred listeners. */
     public static final int MAX_BATCH_IDS = 500;
     public static final int MAX_SEARCH_RESULTS = 50;

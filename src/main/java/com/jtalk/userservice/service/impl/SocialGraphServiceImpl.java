@@ -6,6 +6,7 @@ import com.sadafm.userservice.config.UserProperties;
 import com.sadafm.userservice.domain.entity.User;
 import com.sadafm.userservice.domain.enums.GraphDirection;
 import com.sadafm.userservice.domain.event.FollowGraphInvalidated;
+import com.sadafm.userservice.domain.event.NewFollowerEvent;
 import com.sadafm.userservice.domain.model.FollowEdge;
 import com.sadafm.userservice.dto.response.FollowListResponse;
 import com.sadafm.userservice.dto.response.SocialStatsResponse;
@@ -49,6 +50,7 @@ class SocialGraphServiceImpl implements SocialGraphService {
     private final BlockRepository blocks;
     private final SocialGraphRedisRepository graph;
     private final ApplicationEventPublisher<FollowGraphInvalidated> invalidated;
+    private final ApplicationEventPublisher<NewFollowerEvent> newFollowers;
     private final UserProperties properties;
 
     @Override
@@ -82,12 +84,15 @@ class SocialGraphServiceImpl implements SocialGraphService {
         }
 
         Instant now = Instant.now();
-        follows.follow(followerId, targetId, now);
+        int inserted = follows.follow(followerId, targetId, now);
         try {
             graph.recordFollow(followerId, targetId, now);
         } catch (RuntimeException e) {
             log.warn("Follow {} -> {} saved, but Redis could not record it: dropping both users' cached graphs", followerId, targetId, e);
             dropCachedGraphs(followerId, targetId);
+        }
+        if (inserted > 0) {
+            newFollowers.publishEvent(new NewFollowerEvent(followerId, targetId));
         }
     }
 

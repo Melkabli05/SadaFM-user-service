@@ -31,6 +31,7 @@ dependencies {
     // (header jwk, thumbprint, ES256 signature) is checked by hand in DpopProofValidator. The version is managed by the platform BOM.
     implementation("com.nimbusds:nimbus-jose-jwt")
     implementation("io.micronaut.serde:micronaut-serde-jackson")
+    implementation("io.micronaut.reactor:micronaut-reactor")
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
     // Redis: the profile cache and the follow graph (the database stays the source of truth)
     implementation("io.micronaut.redis:micronaut-redis-lettuce")
