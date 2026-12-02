@@ -117,7 +117,7 @@ class NotificationController {
 
     @Get(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM)
     Flux<Event<?>> stream(@CurrentUser UUID userId, @Nullable @Header("Last-Event-ID") String lastEventId) {
-        Flux<Event<NotificationResponse>> notificationsFlux = Flux.defer(() -> {
+        return Flux.defer(() -> {
             Sinks.Many<Event<NotificationResponse>> sink = streamRegistry.register(userId);
             Set<UUID> replayedIds = ConcurrentHashMap.newKeySet();
 
@@ -140,16 +140,13 @@ class NotificationController {
             Flux<Event<NotificationResponse>> liveFlux = sink.asFlux()
                     .filter(event -> event.getData() == null || !replayedIds.contains(event.getData().id()));
 
-            // Critical Netty safety rule: doFinally only performs non-blocking ConcurrentHashMap cleanup.
-            return replayFlux
-                    .concatWith(liveFlux)
+            Flux<Event<?>> heartbeats = Flux.interval(properties.sseHeartbeatInterval())
+                    .map(_ -> Event.of("").comment("ping"));
+
+            return Flux.merge(replayFlux.concatWith(liveFlux), heartbeats)
+                    .startWith(Event.of("").comment("connected"))
                     .doFinally(_ -> streamRegistry.unregister(userId, sink));
-        });
-
-        Flux<Event<?>> heartbeats = Flux.interval(properties.sseHeartbeatInterval())
-                .map(_ -> Event.of("").comment("ping"));
-
-        return Flux.merge(notificationsFlux, heartbeats).onBackpressureBuffer(SSE_BUFFER_LIMIT);
+        }).onBackpressureBuffer(SSE_BUFFER_LIMIT);
     }
 
     @Post("/push-subscriptions")

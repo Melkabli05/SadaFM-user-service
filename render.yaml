@@ -25,7 +25,7 @@ services:
       # Which frontend may call this API, as a regular expression: the deployed app on Vercel and the local dev server. (Vercel preview
       # deployments have other host names, so they are refused until added here.)
       - key: CORS_ALLOWED_ORIGINS
-        value: 'https://SadaFM-mocha\.vercel\.app|http://localhost:4200'
+        value: 'https://sadafm\.com|https://jtalk-mocha\.vercel\.app|https://sadafm-mocha\.vercel\.app|http://localhost:4200'
       # PostgreSQL is not set here: the "cloud" profile (application-cloud.yml) uses the same Neon database as the live communication
       # service, in a schema of its own (user_service).
       # PostgreSQL (Neon) and Redis (Upstash): values live in the Render dashboard,

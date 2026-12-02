@@ -62,6 +62,16 @@ class NotificationsApiTest extends ApiTestBase {
     }
 
     @Test
+    void allowsBrowserPreflightForNotificationStream() {
+        var response = http.exchange(HttpRequest.OPTIONS("/api/v1/notifications/stream")
+                .header("Origin", "https://jtalk-mocha.vercel.app")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "authorization,last-event-id"));
+        assertTrue(response.getStatus().getCode() < 300);
+        assertEquals("https://jtalk-mocha.vercel.app", response.header("Access-Control-Allow-Origin"));
+    }
+
+    @Test
     void followPublishesNewFollowerNotificationClearsDedupOnUnfollowAndUpdatesUnreadCount() {
         register("alice");
         register("bob");
@@ -297,6 +307,7 @@ class NotificationsApiTest extends ApiTestBase {
                     Thread.sleep(25);
                 }
             }
+            assertEquals("connected", collected.toString().lines().findFirst().orElseThrow().substring(1).strip());
             assertTrue(sawMissed, "Expected Last-Event-ID replay in stream: " + collected);
             assertTrue(sawLive, "Expected live SSE frame in stream: " + collected);
             assertFalse(collected.toString().contains("Before reconnect"), "Should not re-send the anchor event itself");

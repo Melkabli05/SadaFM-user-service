@@ -82,6 +82,7 @@ class PreferencesApiTest extends ApiTestBase {
         register("bobby");
         var defaults = http.exchange(withDpop(HttpRequest.GET(PATH), "alice"), MAP);
         assertEquals("SYSTEM", defaults.body().get("theme"));
+        assertEquals(List.of(), defaults.body().get("roomLanguages"));
         String tag = defaults.header(HttpHeaders.ETAG);
         var unchanged = http.exchange(withDpop(HttpRequest.GET(PATH).header(HttpHeaders.IF_NONE_MATCH, tag), "alice"));
         assertEquals(HttpStatus.NOT_MODIFIED, unchanged.getStatus());

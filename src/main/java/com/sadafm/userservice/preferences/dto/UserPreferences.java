@@ -1,5 +1,6 @@
 package com.sadafm.userservice.preferences.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.Valid;
@@ -17,6 +18,7 @@ import java.util.List;
 public record UserPreferences(
         @Nullable Theme theme,
         @Nullable Language uiLanguage,
+        @JsonInclude(JsonInclude.Include.ALWAYS)
         @Nullable @Size(max = 25) List<@NotNull @Pattern(regexp = "[a-z]{2,3}([_-][a-zA-Z0-9]{2,8})*") String> roomLanguages,
         @Nullable @Valid Notifications notifications,
         @Nullable @Valid Privacy privacy) {
