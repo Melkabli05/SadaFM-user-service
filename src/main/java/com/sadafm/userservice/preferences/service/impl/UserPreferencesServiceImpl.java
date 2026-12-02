@@ -63,6 +63,11 @@ class UserPreferencesServiceImpl implements UserPreferencesService, Notification
     }
 
     @Override
+    public List<UUID> hostLiveRecipients(UUID actorId) {
+        return store.hostLiveRecipients(actorId);
+    }
+
+    @Override
     public List<UUID> visibleUsers(List<UUID> userIds) {
         return userIds.isEmpty() ? List.of() : store.visibleUsers(userIds);
     }

@@ -22,9 +22,7 @@ interface PreferencesRepository extends CrudRepository<PreferencesRow, UUID> {
             """, nativeQuery = true)
     List<UUID> visibleUsers(String users);
 
-    @Query(value = """
-            SELECT candidate.id
-            FROM unnest(CAST(:recipients AS uuid[])) WITH ORDINALITY AS candidate(id, position)
+    String NOTIFICATION_ELIGIBILITY = """
             LEFT JOIN user_service.user_preferences p ON p.user_id = candidate.id
             CROSS JOIN LATERAL (
                 SELECT p.preferences->'notifications'->'quietHours' AS quiet,
@@ -39,6 +37,27 @@ interface PreferencesRepository extends CrudRepository<PreferencesRow, UUID> {
               AND NOT COALESCE(CASE WHEN hours.starts <= hours.ends
                                      THEN hours.local_time >= hours.starts AND hours.local_time < hours.ends
                                      ELSE hours.local_time >= hours.starts OR hours.local_time < hours.ends END, FALSE)
+            """;
+
+    @Query(value = """
+            SELECT candidate.id
+            FROM user_service.social_follow_pairs f
+            CROSS JOIN LATERAL (SELECT f.follower_id AS id) candidate
+            """ + NOTIFICATION_ELIGIBILITY + """
+              AND f.following_id = :actorId
+              AND candidate.id <> :actorId
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_service.social_block_pairs b
+                  WHERE (b.blocker_id = :actorId AND b.blocked_id = candidate.id)
+                     OR (b.blocker_id = candidate.id AND b.blocked_id = :actorId)
+              )
+            """, nativeQuery = true)
+    List<UUID> hostLiveRecipients(UUID actorId, String flag);
+
+    @Query(value = """
+            SELECT candidate.id
+            FROM unnest(CAST(:recipients AS uuid[])) WITH ORDINALITY AS candidate(id, position)
+            """ + NOTIFICATION_ELIGIBILITY + """
               AND (NOT :invite OR CASE settings.invites
                   WHEN 'NOBODY' THEN FALSE
                   WHEN 'FOLLOWING' THEN EXISTS (

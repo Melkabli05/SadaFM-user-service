@@ -94,7 +94,7 @@ class VapidWebPushServiceTest {
         NotificationProperties props = new NotificationProperties(
                 "sec", null, vapidPublicB64, vapidPrivateB64, "mailto:test@sadafm.app",
                 16, Duration.ofMinutes(30), Duration.ofMinutes(5), Duration.ofHours(24),
-                Duration.ofHours(1), Duration.ofSeconds(25), 14, 30);
+                Duration.ofSeconds(25), 14, 30);
 
         AtomicInteger inFlight = new AtomicInteger();
         AtomicInteger maxConcurrent = new AtomicInteger();

@@ -1,5 +1,6 @@
 package com.sadafm.userservice.notification.service.impl;
 
+import com.sadafm.userservice.notification.domain.NotificationDeduplication;
 import com.sadafm.userservice.notification.domain.NotificationType;
 import com.sadafm.userservice.notification.repository.NotificationStore;
 import com.sadafm.userservice.notification.service.NotificationService;
@@ -40,7 +41,7 @@ class NewFollowerNotificationListenerImpl {
     @EventListener
     void onFollowRemoved(FollowRemovedEvent event) {
         try {
-            store.clearDedup(NotificationService.buildDedupKey(NotificationType.NEW_FOLLOWER,
+            store.clearDedup(NotificationDeduplication.buildDedupKey(NotificationType.NEW_FOLLOWER,
                     event.followerId(), event.followerId(), event.targetId()));
         } catch (RuntimeException e) {
             log.warn("Could not clear new-follower dedup key for {} -> {}", event.followerId(), event.targetId(), e);
@@ -52,7 +53,6 @@ class NewFollowerNotificationListenerImpl {
         try {
             store.deleteSubscriptions(event.userId());
             store.deleteByRecipientId(event.userId());
-            store.setUnreadCount(event.userId(), 0L);
         } catch (RuntimeException e) {
             log.warn("Could not clean up notifications for deleted user {}", event.userId(), e);
         }

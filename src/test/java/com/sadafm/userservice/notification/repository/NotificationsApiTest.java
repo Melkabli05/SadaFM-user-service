@@ -48,7 +48,7 @@ class NotificationsApiTest extends ApiTestBase {
 
     @Override
     public Map<String, String> getProperties() {
-        Map<String, String> props = new HashMap<>(FakeAuth0.properties());
+        Map<String, String> props = new HashMap<>(super.getProperties());
         props.put("notifications.internal-secret", INTERNAL_SECRET);
         props.put("notifications.previous-internal-secret", PREVIOUS_SECRET);
         props.put("notifications.sse-heartbeat-interval", "PT2S");
@@ -117,11 +117,6 @@ class NotificationsApiTest extends ApiTestBase {
                 () -> http.exchange(HttpRequest.POST("/api/v1/notifications/internal/dispatch", payload)
                         .header("X-Internal-Service-Secret", "wrong-secret"))).getStatus());
 
-        // Seed cached unread counter for follower 0 to verify Lua incr_existing_unread.lua
-        UUID cachedFollower = followerIds.getFirst();
-        assertEquals(0L, unreadCount("user0-unused"));
-        redis.sync().setex("notif:unread:" + cachedFollower, 3600, "2");
-
         // Primary secret succeeds and inserts all 50 in one bulk batch
         Map<String, Object> result = http.retrieve(
                 HttpRequest.POST("/api/v1/notifications/internal/dispatch", payload)
@@ -129,7 +124,7 @@ class NotificationsApiTest extends ApiTestBase {
                 MAP);
         assertEquals(50, ((Number) result.get("delivered")).intValue());
         assertEquals(false, result.get("deduplicated"));
-        assertEquals("3", redis.sync().get("notif:unread:" + cachedFollower));
+        assertEquals(1L, notificationService.unreadCount(followerIds.getFirst()));
 
         // Duplicate HOST_WENT_LIVE for the same roomId within 30 min is deduplicated
         Map<String, Object> deduped = http.retrieve(

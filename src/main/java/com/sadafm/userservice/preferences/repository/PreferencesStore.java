@@ -45,6 +45,10 @@ public class PreferencesStore {
         return repository.allowedRecipients(uuidArray(recipients), flag, invite, actorId);
     }
 
+    public List<UUID> hostLiveRecipients(UUID actorId) {
+        return repository.hostLiveRecipients(actorId, "hostWentLive");
+    }
+
     public List<UUID> visibleUsers(List<UUID> userIds) {
         return repository.visibleUsers(uuidArray(userIds));
     }

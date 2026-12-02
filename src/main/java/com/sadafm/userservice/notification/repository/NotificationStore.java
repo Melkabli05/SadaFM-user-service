@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 
 @Singleton
@@ -25,7 +24,6 @@ public class NotificationStore {
     private final NotificationRepository notifications;
     private final PushSubscriptionRepository subscriptions;
     private final NotificationBulkRepository bulkNotifications;
-    private final NotificationRedisRepository redis;
 
     public long countByRecipientIdAndReadFalse(UUID recipientId) {
         return notifications.countByRecipientIdAndReadFalse(recipientId);
@@ -101,31 +99,16 @@ public class NotificationStore {
             @Nullable UUID referenceId,
             @Nullable String title,
             @Nullable String body,
-            Instant createdAt) {
-        return bulkNotifications.insertBatch(recipientIds, actorId, actorName, actorAvatar, type, referenceId, title, body, createdAt);
+            Instant createdAt,
+            @Nullable Duration dedupTtl) {
+        return bulkNotifications.insertBatch(recipientIds, actorId, actorName, actorAvatar, type, referenceId, title, body, createdAt, dedupTtl);
     }
 
     public void clearDedup(String key) {
-        redis.clearDedup(key);
+        notifications.clearDispatchClaim(key);
     }
 
-    public void decrementUnreadIfPresent(UUID userId) {
-        redis.decrementUnreadIfPresent(userId);
-    }
-
-    public OptionalLong getUnreadCount(UUID userId) {
-        return redis.getUnreadCount(userId);
-    }
-
-    public void incrementExistingUnreadBatch(Collection<UUID> recipientIds) {
-        redis.incrementExistingUnreadBatch(recipientIds);
-    }
-
-    public void setUnreadCount(UUID userId, long count) {
-        redis.setUnreadCount(userId, count);
-    }
-
-    public boolean tryClaimDedup(String key, Duration ttl) {
-        return redis.tryClaimDedup(key, ttl);
+    public void deleteExpiredDedup(Instant now) {
+        notifications.deleteExpiredDispatchClaims(now);
     }
 }

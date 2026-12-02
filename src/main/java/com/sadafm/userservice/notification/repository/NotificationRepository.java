@@ -64,4 +64,9 @@ interface NotificationRepository extends CrudRepository<Notification, UUID> {
     int deleteByRecipientIdAndReadFalse(UUID recipientId);
 
     int deleteByRecipientIdAndTypeIn(UUID recipientId, Collection<NotificationType> types);
+    @Query("DELETE FROM notifications_schema.dispatch_claims WHERE dedup_key = :key")
+    void clearDispatchClaim(String key);
+
+    @Query("DELETE FROM notifications_schema.dispatch_claims WHERE expires_at <= :now")
+    void deleteExpiredDispatchClaims(Instant now);
 }

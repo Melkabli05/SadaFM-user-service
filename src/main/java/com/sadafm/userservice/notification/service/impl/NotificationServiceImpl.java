@@ -39,7 +39,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -89,47 +88,22 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     public long unreadCount(UUID recipientId) {
-        try {
-            OptionalLong cached = store.getUnreadCount(recipientId);
-            if (cached.isPresent()) {
-                return cached.getAsLong();
-            }
-        } catch (RuntimeException e) {
-            log.warn("Could not read cached unread count for {}; falling back to Postgres", recipientId, e);
-        }
-        long count = store.countByRecipientIdAndReadFalse(recipientId);
-        try {
-            store.setUnreadCount(recipientId, count);
-        } catch (RuntimeException e) {
-            log.warn("Could not populate unread count cache for {}", recipientId, e);
-        }
-        return count;
+        return store.countByRecipientIdAndReadFalse(recipientId);
     }
 
     @Override
     public void markRead(UUID recipientId, UUID notificationId) {
-        int updated = store.markRead(notificationId, recipientId);
-        if (updated > 0) {
-            try {
-                store.decrementUnreadIfPresent(recipientId);
-            } catch (RuntimeException e) {
-                log.warn("Could not decrement cached unread count for {}", recipientId, e);
-            }
-        }
+        store.markRead(notificationId, recipientId);
     }
 
     @Override
     public void markAllRead(UUID recipientId) {
         store.markAllRead(recipientId);
-        resetUnreadCache(recipientId);
     }
 
     @Override
     public void deleteNotification(UUID recipientId, UUID notificationId) {
-        int deleted = store.deleteByIdAndRecipientId(notificationId, recipientId);
-        if (deleted > 0) {
-            refreshUnreadCache(recipientId);
-        }
+        store.deleteByIdAndRecipientId(notificationId, recipientId);
     }
 
     @Override
@@ -138,26 +112,10 @@ class NotificationServiceImpl implements NotificationService {
                 ? "all"
                 : filter.trim().toLowerCase(Locale.ROOT);
         switch (normalized) {
-            case "all" -> {
-                store.deleteByRecipientId(recipientId);
-                resetUnreadCache(recipientId);
-            }
-            case "unread" -> {
-                store.deleteByRecipientIdAndReadFalse(recipientId);
-                resetUnreadCache(recipientId);
-            }
-            case "live" -> {
-                int deleted = store.deleteByRecipientIdAndTypeIn(recipientId, ROOM_NOTIFICATION_TYPES);
-                if (deleted > 0) {
-                    refreshUnreadCache(recipientId);
-                }
-            }
-            case "social" -> {
-                int deleted = store.deleteByRecipientIdAndTypeIn(recipientId, SOCIAL_NOTIFICATION_TYPES);
-                if (deleted > 0) {
-                    refreshUnreadCache(recipientId);
-                }
-            }
+            case "all" -> store.deleteByRecipientId(recipientId);
+            case "unread" -> store.deleteByRecipientIdAndReadFalse(recipientId);
+            case "live" -> store.deleteByRecipientIdAndTypeIn(recipientId, ROOM_NOTIFICATION_TYPES);
+            case "social" -> store.deleteByRecipientIdAndTypeIn(recipientId, SOCIAL_NOTIFICATION_TYPES);
             default -> throw ProblemType.INVALID_INPUT.because(
                     "Notification clear filter must be one of: all, unread, live, social");
         }
@@ -216,15 +174,13 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     public DispatchNotificationResponse dispatchInternal(InternalDispatchNotificationRequest request) {
-        List<UUID> recipients = preferences.filterAllowedRecipients(resolveRecipients(request),
-                NotificationPreferences.Kind.valueOf(request.type().name()), request.actorId());
+        List<UUID> recipients = request.type() == NotificationType.HOST_WENT_LIVE
+                && (request.recipientIds() == null || request.recipientIds().isEmpty())
+                ? preferences.hostLiveRecipients(request.actorId())
+                : preferences.filterAllowedRecipients(resolveRecipients(request),
+                        NotificationPreferences.Kind.valueOf(request.type().name()), request.actorId());
         if (recipients.isEmpty()) {
             return new DispatchNotificationResponse(0, false);
-        }
-
-        List<UUID> eligibleRecipients = filterDeduplicated(request.type(), request.actorId(), request.referenceId(), recipients);
-        if (eligibleRecipients.isEmpty()) {
-            return new DispatchNotificationResponse(0, true);
         }
 
         ActorMeta actor = resolveActorMeta(request.actorId(), request.actorName(), request.actorAvatar());
@@ -233,7 +189,7 @@ class NotificationServiceImpl implements NotificationService {
         Instant now = Instant.now();
 
         Map<UUID, UUID> insertedIds = store.insertBatch(
-                eligibleRecipients,
+                recipients,
                 request.actorId(),
                 actor.name(),
                 actor.avatar(),
@@ -241,13 +197,13 @@ class NotificationServiceImpl implements NotificationService {
                 request.referenceId(),
                 title,
                 body,
-                now);
+                now,
+                dedupTtl(request.type()));
 
         if (insertedIds.isEmpty()) {
-            return new DispatchNotificationResponse(0, false);
+            return new DispatchNotificationResponse(0, true);
         }
 
-        incrementUnreadCacheQuietly(insertedIds.keySet());
         deliverRealTimeAndPush(
                 insertedIds, request.actorId(), actor, request.type(), request.referenceId(), title, body, now);
 
@@ -275,6 +231,7 @@ class NotificationServiceImpl implements NotificationService {
         Instant now = Instant.now();
         Instant readBefore = now.minus(Math.max(1, properties.retentionReadDays()), ChronoUnit.DAYS);
         Instant unreadBefore = now.minus(Math.max(1, properties.retentionUnreadDays()), ChronoUnit.DAYS);
+        store.deleteExpiredDedup(now);
         int deleted = store.deleteExpired(readBefore, unreadBefore);
         if (deleted > 0) {
             log.info("Pruned {} expired notification row(s)", deleted);
@@ -282,28 +239,8 @@ class NotificationServiceImpl implements NotificationService {
         return deleted;
     }
 
-    private void resetUnreadCache(UUID recipientId) {
-        try {
-            store.setUnreadCount(recipientId, 0L);
-        } catch (RuntimeException e) {
-            log.warn("Could not reset cached unread count for {}", recipientId, e);
-        }
-    }
-
-    private void refreshUnreadCache(UUID recipientId) {
-        long unread = store.countByRecipientIdAndReadFalse(recipientId);
-        try {
-            store.setUnreadCount(recipientId, unread);
-        } catch (RuntimeException e) {
-            log.warn("Could not refresh cached unread count for {}", recipientId, e);
-        }
-    }
-
     private List<UUID> resolveRecipients(InternalDispatchNotificationRequest request) {
-        List<UUID> raw = (request.recipientIds() == null || request.recipientIds().isEmpty())
-                && request.type() == NotificationType.HOST_WENT_LIVE
-                ? relationships.findFollowerIds(request.actorId())
-                : request.recipientIds();
+        List<UUID> raw = request.recipientIds();
         if (raw == null || raw.isEmpty()) {
             return List.of();
         }
@@ -321,14 +258,6 @@ class NotificationServiceImpl implements NotificationService {
         return candidates.stream()
                 .filter(id -> !blocked.contains(id))
                 .toList();
-    }
-
-    private void incrementUnreadCacheQuietly(Set<UUID> recipientIds) {
-        try {
-            store.incrementExistingUnreadBatch(recipientIds);
-        } catch (RuntimeException e) {
-            log.warn("Failed to update cached unread counts in Redis for {} recipients", recipientIds.size(), e);
-        }
     }
 
     private void deliverRealTimeAndPush(
@@ -362,33 +291,6 @@ class NotificationServiceImpl implements NotificationService {
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
                 .collect(Collectors.toSet());
-    }
-
-    private List<UUID> filterDeduplicated(
-            NotificationType type, UUID actorId, @Nullable UUID referenceId, List<UUID> recipients) {
-        Duration ttl = dedupTtl(type);
-        if (ttl == null) {
-            return recipients;
-        }
-        if (type == NotificationType.HOST_WENT_LIVE) {
-            String key = NotificationService.buildDedupKey(type, actorId, referenceId, null);
-            return tryClaimDedup(key, ttl) ? recipients : List.of();
-        }
-        return recipients.stream()
-                .filter(id -> tryClaimDedup(NotificationService.buildDedupKey(type, actorId, referenceId, id), ttl))
-                .toList();
-    }
-
-    private boolean tryClaimDedup(String key, Duration ttl) {
-        if (key.isEmpty()) {
-            return true;
-        }
-        try {
-            return store.tryClaimDedup(key, ttl);
-        } catch (RuntimeException e) {
-            log.warn("Redis deduplication failed for {}; allowing notification through", key, e);
-            return true;
-        }
     }
 
     @Nullable

@@ -10,6 +10,7 @@ import com.sadafm.userservice.notification.dto.PushSubscriptionRequest;
 import com.sadafm.userservice.notification.repository.TestNotificationStore;
 import com.sadafm.userservice.notification.service.NotificationStreamRegistry;
 import com.sadafm.userservice.notification.service.WebPushService;
+import com.sadafm.userservice.preferences.service.NotificationPreferences;
 import com.sadafm.userservice.profile.service.ProfileDirectory;
 import com.sadafm.userservice.social.service.SocialRelationships;
 import io.micronaut.serde.ObjectMapper;
@@ -224,7 +225,7 @@ class NotificationServiceSecurityTest {
                     UUID referenceId,
                     String title,
                     String body,
-                    Instant createdAt) {
+                    Instant createdAt, Duration dedupTtl) {
                 if (onInsertRecipients != null) {
                     onInsertRecipients.accept(new ArrayList<>(recipientIds));
                 }
@@ -238,26 +239,27 @@ class NotificationServiceSecurityTest {
                 return out;
             }
 
-            @Override
-            public boolean tryClaimDedup(String key, Duration ttl) {
-                return true;
-            }
-
-            @Override
-            public void incrementExistingUnreadBatch(Collection<UUID> recipientIds) {
-                // no-op
-            }
         };
 
-        return new NotificationServiceImpl(
-                store, relationships, userSvc, registry, webPush, defaultProps(), (recipients, kind, actorId) -> recipients);
+        NotificationPreferences preferences = new NotificationPreferences() {
+            @Override
+            public List<UUID> hostLiveRecipients(UUID actorId) {
+                return List.of();
+            }
+
+            @Override
+            public List<UUID> filterAllowedRecipients(List<UUID> recipients, Kind kind, UUID actorId) {
+                return recipients;
+            }
+        };
+        return new NotificationServiceImpl(store, relationships, userSvc, registry, webPush, defaultProps(), preferences);
     }
 
     private static NotificationProperties defaultProps() {
         return new NotificationProperties(
                 "sec", null, null, null, "mailto:test@sadafm.app",
                 16, Duration.ofMinutes(30), Duration.ofMinutes(5), Duration.ofHours(24),
-                Duration.ofHours(1), Duration.ofSeconds(25), 14, 30);
+                Duration.ofSeconds(25), 14, 30);
     }
 
     private static String validP256dh() throws Exception {

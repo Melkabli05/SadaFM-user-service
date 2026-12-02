@@ -96,6 +96,11 @@ class PreferencesApiTest extends ApiTestBase {
         assertEquals(List.of(id("bobby")), preferences.filterAllowedRecipients(List.of(id("alice"), id("bobby")),
                 NotificationPreferences.Kind.NEW_FOLLOWER, id("carol")));
 
+        follow("alice", "bobby");
+        assertEquals(List.of(id("alice")), preferences.hostLiveRecipients(id("bobby")));
+        patch(PATH, "alice", Map.of("notifications", Map.of("hostWentLive", false)));
+        assertEquals(List.of(), preferences.hostLiveRecipients(id("bobby")));
+
         assertEquals(defaults.body(), http.retrieve(withDpop(HttpRequest.DELETE(PATH), "alice"), MAP));
     }
 }

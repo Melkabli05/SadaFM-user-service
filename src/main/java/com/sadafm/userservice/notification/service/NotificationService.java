@@ -1,6 +1,5 @@
 package com.sadafm.userservice.notification.service;
 
-import com.sadafm.userservice.notification.domain.NotificationType;
 import com.sadafm.userservice.notification.dto.InternalDispatchNotificationRequest;
 import com.sadafm.userservice.notification.dto.PushSubscriptionRequest;
 import com.sadafm.userservice.notification.dto.DispatchNotificationResponse;
@@ -49,16 +48,5 @@ public interface NotificationService {
 
     static String formatSseEventId(NotificationResponse notification) {
         return notification.createdAt().toString() + "|" + notification.id();
-    }
-
-    static String buildDedupKey(NotificationType type, UUID actorId, @Nullable UUID referenceId, @Nullable UUID singleRecipientId) {
-        return switch (type) {
-            case HOST_WENT_LIVE -> referenceId != null
-                    ? "host-live:" + actorId + ":" + referenceId
-                    : "host-live:" + actorId;
-            case ROOM_DIRECT_INVITE -> "room-invite:" + referenceId + ":" + singleRecipientId;
-            case NEW_FOLLOWER -> "new-follower:" + actorId + ":" + singleRecipientId;
-            case COMMENT_MENTION, COMMENT_REPLY -> "";
-        };
     }
 }

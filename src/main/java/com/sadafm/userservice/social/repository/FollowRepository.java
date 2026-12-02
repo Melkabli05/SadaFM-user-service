@@ -51,10 +51,6 @@ interface FollowRepository extends GenericRepository<FollowRow, UUID> {
             """, nativeQuery = true)
     List<UUID> findNeighbours(UUID userId);
 
-    /** Everyone who follows {@code userId}: used for host-live notification fan-out. */
-    @Query("SELECT follower_id FROM user_service.follows WHERE following_id = :userId")
-    List<UUID> findFollowerIds(UUID userId);
-
     /** A chunk of the accounts the user follows, newest first, strictly after the given position. */
     @Query(value = """
             SELECT following_id AS user_id, created_at FROM user_service.follows
