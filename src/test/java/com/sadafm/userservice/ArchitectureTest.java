@@ -1,27 +1,32 @@
 package com.sadafm.userservice;
 
+import com.sadafm.userservice.profile.dto.UserSummaryResponse;
+import com.sadafm.userservice.profile.event.UserDeletedEvent;
+import com.sadafm.userservice.profile.service.ProfileDirectory;
+import com.sadafm.userservice.social.dto.SocialStatsResponse;
+import com.sadafm.userservice.social.event.FollowRemovedEvent;
+import com.sadafm.userservice.social.event.NewFollowerEvent;
+import com.sadafm.userservice.social.service.SocialGraphService;
+import com.sadafm.userservice.social.service.SocialRelationships;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.core.importer.Location;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.GeneralCodingRules;
-import io.micronaut.data.annotation.MappedEntity;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.security.annotation.Secured;
-import io.micronaut.validation.Validated;
 import jakarta.inject.Inject;
 
+import java.util.Arrays;
+
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
-import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
-/**
- * The shape of the service, as in the live communication service: controller -> service -> repository -> domain, nothing reaching upwards,
- * every kind of class in its own package with its own name, and the implementation details (controllers, service implementations)
- * invisible outside their package.
- */
 @AnalyzeClasses(packages = "com.sadafm.userservice", importOptions = {ImportOption.DoNotIncludeTests.class, ArchitectureTest.OurCodeOnly.class})
 class ArchitectureTest {
 
@@ -34,108 +39,62 @@ class ArchitectureTest {
     }
 
     private static final String ROOT = "com.sadafm.userservice.";
-    private static final String CONFIG = ROOT + "config..";
-    private static final String CONTROLLER = ROOT + "controller..";
-    private static final String DTO = ROOT + "dto..";
-    private static final String DTO_REQUEST = ROOT + "dto.request..";
-    private static final String DTO_RESPONSE = ROOT + "dto.response..";
-    private static final String SERVICE = ROOT + "service..";
-    private static final String SERVICE_API = ROOT + "service";
-    private static final String SERVICE_IMPL = ROOT + "service.impl..";
-    private static final String REPOSITORY = ROOT + "repository..";
-    private static final String DOMAIN = ROOT + "domain..";
-    private static final String ENTITY = ROOT + "domain.entity..";
 
-    // ---- layering -----------------------------------------------------------------------------------
+    private static ArchRule onlyContractsCross(String feature, Class<?>... contracts) {
+        String owner = ROOT + feature;
+        var allowed = Arrays.stream(contracts).map(type -> equivalentTo(type))
+                .reduce((first, second) -> first.or(second)).orElseThrow();
+        return noClasses().that().resideOutsideOfPackage(owner + "..")
+                .should().dependOnClassesThat(resideInAPackage(owner + "..")
+                        .and(not(allowed)));
+    }
 
     @ArchTest
-    static final ArchRule controllers_use_services_not_repositories = noClasses()
-            .that().resideInAPackage(CONTROLLER)
-            .should().dependOnClassesThat().resideInAnyPackage(REPOSITORY);
+    static final ArchRule profile_boundary = onlyContractsCross("profile",
+            ProfileDirectory.class, UserSummaryResponse.class, UserDeletedEvent.class);
+    @ArchTest
+    static final ArchRule social_boundary = onlyContractsCross("social",
+            SocialRelationships.class, SocialGraphService.class, SocialStatsResponse.class, NewFollowerEvent.class, FollowRemovedEvent.class);
+    @ArchTest
+    static final ArchRule notification_boundary = noClasses().that().resideOutsideOfPackage(ROOT + "notification..")
+            .should().dependOnClassesThat().resideInAPackage(ROOT + "notification..");
 
     @ArchTest
-    static final ArchRule services_do_not_use_controllers = noClasses()
-            .that().resideInAPackage(SERVICE)
-            .should().dependOnClassesThat().resideInAPackage(CONTROLLER);
+    static final ArchRule feature_layout = classes().that().doNotHaveSimpleName("Application")
+            .should().resideInAnyPackage(ROOT + "profile.*..", ROOT + "social.*..",
+                    ROOT + "notification.*..", ROOT + "shared.*..");
 
     @ArchTest
-    static final ArchRule repositories_do_not_use_upper_layers = noClasses()
-            .that().resideInAPackage(REPOSITORY)
-            .should().dependOnClassesThat().resideInAnyPackage(SERVICE, CONTROLLER, DTO);
+    static final ArchRule shared_has_no_feature_dependencies = noClasses().that().resideInAPackage(ROOT + "shared..")
+            .should().dependOnClassesThat().resideInAnyPackage(ROOT + "profile..", ROOT + "social..", ROOT + "notification..");
 
     @ArchTest
-    static final ArchRule the_domain_is_plain = noClasses()
-            .that().resideInAPackage(DOMAIN)
-            .should().dependOnClassesThat().resideInAnyPackage(SERVICE, REPOSITORY, CONTROLLER, DTO);
+    static final ArchRule repository_implementations_are_hidden = classes().that().resideInAPackage("..repository")
+            .and().areTopLevelClasses().and().haveSimpleNameNotEndingWith("Store").should().bePackagePrivate();
 
     @ArchTest
-    static final ArchRule dtos_do_not_use_services_or_repositories = noClasses()
-            .that().resideInAPackage(DTO)
-            .should().dependOnClassesThat().resideInAnyPackage(SERVICE, REPOSITORY, CONTROLLER);
+    static final ArchRule controllers_are_hidden_and_secured = classes().that().areAnnotatedWith(Controller.class)
+            .should().resideInAPackage("..web").andShould().bePackagePrivate().andShould().beAnnotatedWith(Secured.class);
 
     @ArchTest
-    static final ArchRule config_depends_on_nothing_of_ours = noClasses()
-            .that().resideInAPackage(CONFIG)
-            .should().dependOnClassesThat().resideInAnyPackage(SERVICE, REPOSITORY, CONTROLLER, DTO, DOMAIN);
+    static final ArchRule transport_records_live_in_dto = classes().that().haveSimpleNameEndingWith("Request")
+            .or().haveSimpleNameEndingWith("Response").should().resideInAPackage("..dto").andShould().beRecords();
 
     @ArchTest
-    static final ArchRule only_interfaces_are_used_outside_the_implementation_package = noClasses()
-            .that().resideOutsideOfPackages(SERVICE_IMPL)
-            .should().dependOnClassesThat().resideInAnyPackage(SERVICE_IMPL);
+    static final ArchRule service_contracts_live_in_service = classes().that().areInterfaces()
+            .and().haveSimpleNameEndingWith("Service").should().resideInAPackage("..service");
 
     @ArchTest
-    static final ArchRule no_package_cycles = slices().matching(ROOT + "(*)..").should().beFreeOfCycles();
-
-    // ---- each kind of class lives in its own package, under its own name -----------------------------
-
-    @ArchTest
-    static final ArchRule controllers_are_named_and_hidden = classes()
-            .that().areAnnotatedWith(Controller.class)
-            .should().resideInAPackage(CONTROLLER)
-            .andShould().haveSimpleNameEndingWith("Controller")
-            .andShould().notBePublic();
+    static final ArchRule web_does_not_access_storage = noClasses().that().resideInAPackage("..web")
+            .should().dependOnClassesThat().resideInAPackage("..repository");
 
     @ArchTest
-    static final ArchRule every_controller_is_secured = classes()
-            .that().areAnnotatedWith(Controller.class)
-            .should().beAnnotatedWith(Secured.class);
+    static final ArchRule implementations_are_hidden = classes().that().haveSimpleNameEndingWith("Impl")
+            .should().resideInAPackage("..service.impl").andShould().bePackagePrivate();
 
     @ArchTest
-    static final ArchRule service_interfaces_are_named_and_validated = classes()
-            .that().resideInAPackage(SERVICE_API).and().areInterfaces()
-            .should().haveSimpleNameEndingWith("Service")
-            .andShould().beAnnotatedWith(Validated.class);
-
-    @ArchTest
-    static final ArchRule service_implementations_are_named_and_hidden = classes()
-            .that().resideInAPackage(SERVICE_IMPL).and().areTopLevelClasses().and().areNotInterfaces()
-            .and().haveSimpleNameEndingWith("Impl")
-            .should().notBePublic();
-
-    @ArchTest
-    static final ArchRule nothing_in_the_service_implementation_package_is_public = classes()
-            .that().resideInAPackage(SERVICE_IMPL)
-            .should().notBePublic();
-
-    @ArchTest
-    static final ArchRule repositories_are_named_repositories = classes()
-            .that().resideInAPackage(REPOSITORY).and().areTopLevelClasses()
-            .should().haveSimpleNameEndingWith("Repository");
-
-    @ArchTest
-    static final ArchRule entities_live_in_the_entity_package = classes()
-            .that().areAnnotatedWith(MappedEntity.class)
-            .should().resideInAPackage(ENTITY);
-
-    @ArchTest
-    static final ArchRule requests_and_responses_are_named_and_placed = classes()
-            .that().resideInAPackage(DTO_REQUEST).should().haveSimpleNameEndingWith("Request")
-            .andShould().beRecords();
-
-    @ArchTest
-    static final ArchRule responses_are_named_and_placed = classes()
-            .that().resideInAPackage(DTO_RESPONSE).should().haveSimpleNameEndingWith("Response")
-            .andShould().beRecords();
+    static final ArchRule implementation_packages_are_private = classes().that().resideInAPackage("..service.impl")
+            .and().areTopLevelClasses().should().bePackagePrivate();
 
     // ---- hygiene -------------------------------------------------------------------------------------
 

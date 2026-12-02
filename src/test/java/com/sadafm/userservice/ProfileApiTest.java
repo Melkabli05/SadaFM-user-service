@@ -1,7 +1,7 @@
 package com.sadafm.userservice;
 
-import com.sadafm.userservice.domain.entity.User;
-import com.sadafm.userservice.domain.enums.UserStatus;
+import com.sadafm.userservice.profile.domain.User;
+import com.sadafm.userservice.profile.domain.UserStatus;
 import com.sadafm.userservice.support.ApiTestBase;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;

@@ -1,9 +1,10 @@
 package com.sadafm.userservice.support;
 
 import com.nimbusds.jose.jwk.ECKey;
-import com.sadafm.userservice.repository.UserRepository;
+import com.sadafm.userservice.profile.domain.User;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.core.type.Argument;
+import io.micronaut.data.repository.CrudRepository;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -15,8 +16,8 @@ import io.micronaut.http.client.annotation.Client;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
-import jakarta.inject.Inject;
 import io.micronaut.test.support.TestPropertyProvider;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 
@@ -47,7 +48,7 @@ public abstract class ApiTestBase implements TestPropertyProvider {
     HttpClient httpClient;
 
     @Inject
-    protected UserRepository userRepository;
+    protected CrudRepository<User, UUID> userRepository;
 
     @Inject
     protected StatefulRedisConnection<String, String> redis;

@@ -11,26 +11,11 @@ The other SadaFM repos: [SadaFM-frontend](https://github.com/Melkabli05/SadaFM-f
 
 ## Structure
 
-```text
-src/main/java/com/SadaFM/userservice/
-├── config/        UserConstants, UserProperties, ProblemType (RFC 9457 problems), UserIdClaimValidator
-├── controller/    UserProfileController, SocialGraphController (+ @CurrentUser)
-├── service/       UserService, LanguageService, SocialGraphService; impl/ with their implementations and CacheSyncListener
-├── repository/    UserRepository, UserLanguageRepository, FollowRepository, BlockRepository (JDBC);
-│                  UserRedisRepository (profile hashes), SocialGraphRedisRepository (follow sorted sets)
-├── domain/        entity/ (User, UserLanguage), enums/, event/, model/
-└── dto/           request/, response/ and ApiMapper (Micronaut @Mapper)
-src/main/resources/  application.yml (+ cloud), db/migration/
-```
+Under `com.sadafm.userservice`, `profile` owns identities, avatars, languages and discovery. `social` owns follows and blocks. `notification` owns inboxes, subscriptions, push delivery and streams. `shared` contains authentication, common configuration and Redis infrastructure.
 
-`ArchitectureTest` enforces the shape (20 rules, on our own code, not Micronaut's generated classes):
+Each feature groups HTTP controllers in `web`, service contracts in `service`, transport records in `dto`, and persistence in `repository`. Package-private service implementations live in `service.impl`. Each feature’s store provides the persistence operations they need and keeps its JDBC and Redis repositories package-private. Java enforces repository visibility. `ArchitectureTest` verifies that callers in other features use only the permitted service contracts, response types and events.
 
-- **Layering:** controller -> service -> repository -> domain, never upwards; `config` depends on nothing of ours; no package cycles; only service
-  interfaces are used outside `service/impl`.
-- **Placement and names:** controllers are `*Controller`, package-private and `@Secured`; service interfaces are `*Service` and `@Validated`;
-  implementations are package-private; repositories are `*Repository`; `@MappedEntity` classes live in `domain/entity`; DTOs are records named
-  `*Request` / `*Response` in `dto/request` / `dto/response`.
-- **Hygiene:** constructor injection only, no `System.out`, no `java.util.logging`.
+Profile discovery reads the social feature’s follow and block views so that visibility filtering, ordering and pagination run in one database query.
 
 ## How it works
 
