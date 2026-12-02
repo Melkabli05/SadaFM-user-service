@@ -74,6 +74,14 @@ public class NotificationRedisRepository extends RedisRepository {
         return "OK".equals(reply.toCompletableFuture().join());
     }
 
+    /** Clears an existing deduplication key (for example after an unfollow so a later re-follow notifies again). */
+    public void clearDedup(String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        await(connection.async().del(DEDUP_PREFIX + key));
+    }
+
     public OptionalLong getUnreadCount(UUID userId) {
         RedisFuture<String> rawFuture = connection.async().get(unreadKey(userId));
         await(rawFuture);

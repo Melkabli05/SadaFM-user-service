@@ -7,7 +7,6 @@ import com.sadafm.userservice.dto.response.DispatchNotificationResponse;
 import com.sadafm.userservice.dto.response.NotificationResponse;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
-import io.micronaut.data.model.CursoredPageable;
 import io.micronaut.validation.Validated;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -50,7 +49,9 @@ public interface NotificationService {
 
     static String buildDedupKey(NotificationType type, UUID actorId, @Nullable UUID referenceId, @Nullable UUID singleRecipientId) {
         return switch (type) {
-            case HOST_WENT_LIVE -> "host-live:" + actorId;
+            case HOST_WENT_LIVE -> referenceId != null
+                    ? "host-live:" + actorId + ":" + referenceId
+                    : "host-live:" + actorId;
             case ROOM_DIRECT_INVITE -> "room-invite:" + referenceId + ":" + singleRecipientId;
             case NEW_FOLLOWER -> "new-follower:" + actorId + ":" + singleRecipientId;
             case COMMENT_MENTION, COMMENT_REPLY -> "";

@@ -9,6 +9,7 @@ import java.util.List;
 /** Tunables for DPoP (RFC 9449) proof verification, bound from the {@code dpop.*} properties. */
 @ConfigurationProperties("dpop")
 public record DpopProperties(
+        @Bindable(defaultValue = "false") boolean enabled,
         /* A proof older than this is rejected: proofs are minted per request, so a minute is generous and bounds replay. */
         @Bindable(defaultValue = "PT60S") Duration maxProofAge,
         /* How far in the future a proof's {@code iat} may be, for clock skew between the browser and this service. */

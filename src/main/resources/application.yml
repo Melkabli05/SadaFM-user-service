@@ -35,6 +35,7 @@ micronaut:
 # DPoP (RFC 9449) proof verification, bound from DpopProperties. No nonce flow: this service never sends a DPoP-Nonce challenge, so no
 # nonce claim is expected. A proof older than max-proof-age, or more than future-leeway in the future, is rejected.
 dpop:
+  enabled: ${DPOP_ENABLED:false}
   max-proof-age: PT60S
   future-leeway: PT30S
   jti-ttl: PT300S

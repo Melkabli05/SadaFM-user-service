@@ -20,6 +20,7 @@ import io.lettuce.core.LettuceFutures;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.server.util.HttpHostResolver;
@@ -90,6 +91,7 @@ import java.util.Set;
  * <p>No nonce flow: this service never sends a {@code DPoP-Nonce} challenge, so no {@code nonce} claim is expected or checked.
  */
 @Singleton
+@Requires(property = "dpop.enabled", value = "true")
 @RequiredArgsConstructor
 class DpopProofValidator implements GenericJwtClaimsValidator<HttpRequest<?>> {
 

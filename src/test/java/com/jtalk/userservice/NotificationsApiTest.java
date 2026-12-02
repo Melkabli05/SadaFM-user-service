@@ -64,7 +64,7 @@ class NotificationsApiTest extends ApiTestBase {
     }
 
     @Test
-    void followPublishesNewFollowerNotificationWith24HourDedupAndUpdatesUnreadCount() {
+    void followPublishesNewFollowerNotificationClearsDedupOnUnfollowAndUpdatesUnreadCount() {
         register("alice");
         register("bob");
 
@@ -81,18 +81,19 @@ class NotificationsApiTest extends ApiTestBase {
         assertEquals(id("alice").toString(), first.get("actorId"));
         assertEquals(false, first.get("read"));
 
-        // Unfollow + re-follow within 24h should be deduplicated
-        unfollow("alice", "bob");
-        follow("alice", "bob");
-        notificationService.notifyNewFollower(id("alice"), id("bob"));
-        assertEquals(1, notificationRepository.findAll().size());
-
         // Mark individual notification read idempotently
         String notificationId = (String) first.get("id");
         send(HttpRequest.PATCH("/api/v1/notifications/" + notificationId + "/read", ""), "bob");
         assertEquals(0, unreadCount("bob"));
         send(HttpRequest.PATCH("/api/v1/notifications/" + notificationId + "/read", ""), "bob");
         assertEquals(0, unreadCount("bob"));
+
+        // Unfollow clears dedup so re-following emits a new notification, while duplicate dispatches for the same follow remain deduplicated
+        unfollow("alice", "bob");
+        follow("alice", "bob");
+        await("re-follow notification", 3000, () -> unreadCount("bob") == 1);
+        notificationService.notifyNewFollower(id("alice"), id("bob"));
+        assertEquals(2, notificationRepository.findAll().size());
     }
 
     @Test
@@ -132,13 +133,29 @@ class NotificationsApiTest extends ApiTestBase {
         assertEquals(false, result.get("deduplicated"));
         assertEquals("3", redis.sync().get("notif:unread:" + cachedFollower));
 
-        // Second HOST_WENT_LIVE within 30 min is deduplicated
+        // Duplicate HOST_WENT_LIVE for the same roomId within 30 min is deduplicated
         Map<String, Object> deduped = http.retrieve(
                 HttpRequest.POST("/api/v1/notifications/internal/dispatch", payload)
                         .header("X-Internal-Service-Secret", PREVIOUS_SECRET),
                 MAP);
         assertEquals(0, ((Number) deduped.get("delivered")).intValue());
         assertEquals(true, deduped.get("deduplicated"));
+
+        // Opening a second room by the same host notifies followers immediately
+        Map<String, Object> secondRoomPayload = Map.of(
+                "type", NotificationType.HOST_WENT_LIVE.name(),
+                "actorId", id("host").toString(),
+                "actorName", "host",
+                "referenceId", UUID.randomUUID().toString(),
+                "title", "host is live again",
+                "body", "Practise Arabic",
+                "recipientIds", followerIds.stream().map(UUID::toString).toList());
+        Map<String, Object> secondRoomResult = http.retrieve(
+                HttpRequest.POST("/api/v1/notifications/internal/dispatch", secondRoomPayload)
+                        .header("X-Internal-Service-Secret", INTERNAL_SECRET),
+                MAP);
+        assertEquals(50, ((Number) secondRoomResult.get("delivered")).intValue());
+        assertEquals(false, secondRoomResult.get("deduplicated"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.sadafm.userservice.config;
 
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.security.token.bearer.BearerTokenReader;
 import io.micronaut.security.token.reader.HttpHeaderTokenReader;
@@ -12,6 +13,7 @@ import jakarta.inject.Singleton;
  * the other, never both, and the {@link DpopProofValidator} rejects anything that arrived as {@code Bearer} anyway.
  */
 @Singleton
+@Requires(property = "dpop.enabled", value = "true")
 class DpopTokenReader extends HttpHeaderTokenReader {
 
     @Override

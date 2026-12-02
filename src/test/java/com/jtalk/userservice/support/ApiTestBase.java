@@ -82,7 +82,9 @@ public abstract class ApiTestBase implements TestPropertyProvider {
     /** Points the service at the fake Auth0 tenant instead of a real one. */
     @Override
     public Map<String, String> getProperties() {
-        return FakeAuth0.properties();
+        var props = new java.util.LinkedHashMap<>(FakeAuth0.properties());
+        props.put("dpop.enabled", "true");
+        return props;
     }
 
     // ---- requests ---------------------------------------------------------------------------------

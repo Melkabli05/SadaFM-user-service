@@ -5,6 +5,7 @@ import com.sadafm.userservice.config.UserConstants;
 import com.sadafm.userservice.config.UserProperties;
 import com.sadafm.userservice.domain.entity.User;
 import com.sadafm.userservice.domain.enums.GraphDirection;
+import com.sadafm.userservice.domain.enums.NotificationType;
 import com.sadafm.userservice.domain.event.FollowGraphInvalidated;
 import com.sadafm.userservice.domain.event.NewFollowerEvent;
 import com.sadafm.userservice.domain.model.FollowEdge;
@@ -13,7 +14,9 @@ import com.sadafm.userservice.dto.response.SocialStatsResponse;
 import com.sadafm.userservice.dto.response.UserSummaryResponse;
 import com.sadafm.userservice.repository.BlockRepository;
 import com.sadafm.userservice.repository.FollowRepository;
+import com.sadafm.userservice.repository.NotificationRedisRepository;
 import com.sadafm.userservice.repository.SocialGraphRedisRepository;
+import com.sadafm.userservice.service.NotificationService;
 import com.sadafm.userservice.service.SocialGraphService;
 import com.sadafm.userservice.service.UserService;
 import io.micronaut.context.event.ApplicationEventPublisher;
@@ -49,6 +52,7 @@ class SocialGraphServiceImpl implements SocialGraphService {
     private final FollowRepository follows;
     private final BlockRepository blocks;
     private final SocialGraphRedisRepository graph;
+    private final NotificationRedisRepository notificationRedis;
     private final ApplicationEventPublisher<FollowGraphInvalidated> invalidated;
     private final ApplicationEventPublisher<NewFollowerEvent> newFollowers;
     private final UserProperties properties;
@@ -98,12 +102,15 @@ class SocialGraphServiceImpl implements SocialGraphService {
 
     @Override
     public void unfollow(UUID followerId, UUID targetId) {
-        follows.unfollow(followerId, targetId);
+        int removed = follows.unfollow(followerId, targetId);
         try {
             graph.recordUnfollow(followerId, targetId);
         } catch (RuntimeException e) {
             log.warn("Unfollow {} -> {} saved, but Redis could not record it: dropping both users' cached graphs", followerId, targetId, e);
             dropCachedGraphs(followerId, targetId);
+        }
+        if (removed > 0) {
+            clearNewFollowerDedup(followerId, targetId);
         }
     }
 
@@ -141,6 +148,8 @@ class SocialGraphServiceImpl implements SocialGraphService {
         requireBoth(blockerId, targetId);
         blocks.block(blockerId, targetId, Instant.now());
         follows.deleteBetween(blockerId, targetId);
+        clearNewFollowerDedup(blockerId, targetId);
+        clearNewFollowerDedup(targetId, blockerId);
         invalidated.publishEvent(new FollowGraphInvalidated(Set.of(blockerId, targetId)));
     }
 
@@ -205,6 +214,15 @@ class SocialGraphServiceImpl implements SocialGraphService {
             graph.evict(Set.of(a, b));
         } catch (RuntimeException e) {
             log.warn("Could not drop the cached graphs of {} and {}; they stay until they expire", a, b, e);
+        }
+    }
+
+    private void clearNewFollowerDedup(UUID followerId, UUID targetId) {
+        try {
+            notificationRedis.clearDedup(
+                    NotificationService.buildDedupKey(NotificationType.NEW_FOLLOWER, followerId, followerId, targetId));
+        } catch (RuntimeException e) {
+            log.warn("Could not clear new-follower dedup key for {} -> {}", followerId, targetId, e);
         }
     }
 }
