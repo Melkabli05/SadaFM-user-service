@@ -1,11 +1,13 @@
 package com.sadafm.userservice.repository;
 
 import com.sadafm.userservice.config.NotificationProperties;
+import io.lettuce.core.RedisCommandExecutionException;
+import io.lettuce.core.RedisFuture;
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.api.async.RedisAsyncCommands;
 import io.micronaut.core.io.ResourceResolver;
 import jakarta.inject.Singleton;
 
@@ -66,12 +68,16 @@ public class NotificationRedisRepository extends RedisRepository {
     /** Atomically claims a deduplication window. Returns {@code true} if fresh, {@code false} if duplicate. */
     public boolean tryClaimDedup(String key, Duration ttl) {
         long seconds = Math.max(1, ttl.toSeconds());
-        String reply = connection.sync().set(DEDUP_PREFIX + key, "1", SetArgs.Builder.nx().ex(seconds));
-        return "OK".equals(reply);
+        RedisFuture<String> reply = connection.async()
+                .set(DEDUP_PREFIX + key, "1", SetArgs.Builder.nx().ex(seconds));
+        await(reply);
+        return "OK".equals(reply.toCompletableFuture().join());
     }
 
     public OptionalLong getUnreadCount(UUID userId) {
-        String raw = connection.sync().get(unreadKey(userId));
+        RedisFuture<String> rawFuture = connection.async().get(unreadKey(userId));
+        await(rawFuture);
+        String raw = rawFuture.toCompletableFuture().join();
         if (raw == null) {
             return OptionalLong.empty();
         }
@@ -83,12 +89,18 @@ public class NotificationRedisRepository extends RedisRepository {
     }
 
     public void setUnreadCount(UUID userId, long count) {
-        connection.sync().setex(unreadKey(userId), unreadTtlSeconds, Long.toString(Math.max(0L, count)));
+        RedisFuture<String> reply = connection.async()
+                .setex(unreadKey(userId), unreadTtlSeconds, Long.toString(Math.max(0L, count)));
+        await(reply);
     }
 
     public void decrementUnreadIfPresent(UUID userId) {
-        connection.sync().eval(DECR_IF_POSITIVE, ScriptOutputType.INTEGER,
-                new String[]{unreadKey(userId)}, Long.toString(unreadTtlSeconds));
+        RedisFuture<Long> reply = connection.async().eval(
+                DECR_IF_POSITIVE,
+                ScriptOutputType.INTEGER,
+                new String[]{unreadKey(userId)},
+                Long.toString(unreadTtlSeconds));
+        await(reply);
     }
 
     /** Increments all existing {@code notif:unread:{userId}} keys in a single Redis Lua script call. */
@@ -103,12 +115,21 @@ public class NotificationRedisRepository extends RedisRepository {
         if (keys.length == 0) {
             return;
         }
-        RedisCommands<String, String> sync = connection.sync();
+        RedisAsyncCommands<String, String> async = connection.async();
         String ttlArg = Long.toString(unreadTtlSeconds);
         try {
-            sync.evalsha(incrExistingUnreadSha1, ScriptOutputType.INTEGER, keys, ttlArg);
+            RedisFuture<Long> shaResult = async.evalsha(incrExistingUnreadSha1, ScriptOutputType.INTEGER, keys, ttlArg);
+            await(shaResult);
         } catch (RedisNoScriptException _) {
-            sync.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg);
+            RedisFuture<Long> evalResult = async.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg);
+            await(evalResult);
+        } catch (RedisCommandExecutionException e) {
+            if (e.getMessage() != null && e.getMessage().contains("NOSCRIPT")) {
+                RedisFuture<Long> evalResult = async.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg);
+                await(evalResult);
+            } else {
+                throw e;
+            }
         }
     }
 

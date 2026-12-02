@@ -32,6 +32,7 @@ import jakarta.inject.Named;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Scheduler;
@@ -48,6 +49,7 @@ import java.util.concurrent.ExecutorService;
 @Controller("/api/v1/notifications")
 @Secured(SecurityRule.IS_AUTHENTICATED)
 @Validated
+@Slf4j
 class NotificationController {
 
     private static final int SSE_BUFFER_LIMIT = 128;
@@ -114,7 +116,11 @@ class NotificationController {
                             .subscribeOn(blockingScheduler)
                             .map(item -> Event.of(item)
                                     .name("notification")
-                                    .id(NotificationService.formatSseEventId(item)));
+                                    .id(NotificationService.formatSseEventId(item)))
+                            .onErrorResume(e -> {
+                                log.warn("Failed to replay missed notifications for user {}; continuing with live stream", userId, e);
+                                return Flux.empty();
+                            });
 
             Flux<Event<NotificationResponse>> liveFlux = sink.asFlux()
                     .filter(event -> event.getData() == null || !replayedIds.contains(event.getData().id()));

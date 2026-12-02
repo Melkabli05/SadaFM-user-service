@@ -123,9 +123,9 @@ class VapidWebPushServiceImpl implements WebPushService {
         this.concurrencyLimiter = new Semaphore(Math.max(1, properties.maxPushConcurrency()));
         this.transport = transport;
         this.vapidSigningKey = parseVapidKey(properties.vapidPublicKey(), properties.vapidPrivateKey());
-        this.vapidPublicKeyHeader = properties.vapidPublicKey() == null || properties.vapidPublicKey().isBlank()
+        this.vapidPublicKeyHeader = this.vapidSigningKey == null
                 ? null
-                : properties.vapidPublicKey().trim();
+                : properties.vapidPublicKey().trim().replace("=", "");
     }
 
     @Override

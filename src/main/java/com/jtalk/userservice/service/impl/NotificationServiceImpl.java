@@ -1,6 +1,7 @@
 package com.sadafm.userservice.service.impl;
 
 import com.sadafm.userservice.config.NotificationProperties;
+import com.sadafm.userservice.config.ProblemType;
 import com.sadafm.userservice.domain.entity.Notification;
 import com.sadafm.userservice.domain.enums.NotificationType;
 import com.sadafm.userservice.dto.request.InternalDispatchNotificationRequest;
@@ -30,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,14 +126,36 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void registerPushSubscription(UUID userId, PushSubscriptionRequest request) {
+        String p256dh = normalizeBase64Url(request.p256dh());
+        String auth = normalizeBase64Url(request.auth());
+        validatePushKeys(p256dh, auth);
         pushSubscriptions.upsert(
                 UUID.randomUUID(),
                 userId,
                 request.endpoint().trim(),
-                request.p256dh().trim(),
-                request.auth().trim(),
+                p256dh,
+                auth,
                 clamp(request.platform(), 24),
                 Instant.now());
+    }
+
+    private static String normalizeBase64Url(String raw) {
+        return raw.trim().replace("=", "");
+    }
+
+    private static void validatePushKeys(String p256dh, String auth) {
+        try {
+            byte[] pub = Base64.getUrlDecoder().decode(p256dh);
+            if (pub.length != 65 || pub[0] != 0x04) {
+                throw ProblemType.INVALID_INPUT.because("Invalid p256dh subscription key");
+            }
+            byte[] authBytes = Base64.getUrlDecoder().decode(auth);
+            if (authBytes.length != 16) {
+                throw ProblemType.INVALID_INPUT.because("Invalid auth subscription secret");
+            }
+        } catch (IllegalArgumentException _) {
+            throw ProblemType.INVALID_INPUT.because("Malformed Web Push subscription key encoding");
+        }
     }
 
     @Override
