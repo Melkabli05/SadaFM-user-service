@@ -13,7 +13,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -80,6 +84,15 @@ public class SocialGraphRedisRepository extends RedisRepository {
     public record Membership(boolean loaded, boolean member, long size) {
     }
 
+    /** Batch relationship flags between {@code viewerId} and a page of users, read in one pipelined round trip. */
+    public record Relationships(boolean followingLoaded, boolean followersLoaded,
+                                Set<UUID> followedByViewer, Set<UUID> followsViewer) {
+
+        public boolean loaded() {
+            return followingLoaded && followersLoaded;
+        }
+    }
+
     private final long ttlSeconds;
 
     public SocialGraphRedisRepository(StatefulRedisConnection<String, String> connection, UserProperties properties) {
@@ -110,6 +123,53 @@ public class SocialGraphRedisRepository extends RedisRepository {
         long followingCard = followingCount.toCompletableFuture().join();
         return new Stats(followersCard > 0, followingCard > 0, Math.max(0, followersCard - 1), Math.max(0, followingCard - 1),
                 viewerFollows.toCompletableFuture().join() != null, viewerIsFollowed.toCompletableFuture().join() != null);
+    }
+
+    /** Checks which users in {@code targetIds} the viewer follows and is followed by, in one pipelined round trip. */
+    public Relationships relationships(UUID viewerId, Collection<UUID> targetIds) {
+        if (targetIds.isEmpty()) {
+            return new Relationships(true, true, Set.of(), Set.of());
+        }
+        RedisAsyncCommands<String, String> redis = connection.async();
+        String followingKey = key(viewerId, GraphDirection.FOLLOWING);
+        String followersKey = key(viewerId, GraphDirection.FOLLOWERS);
+        RedisFuture<Long> followingCard = redis.zcard(followingKey);
+        RedisFuture<Long> followersCard = redis.zcard(followersKey);
+
+        List<UUID> targets = targetIds.stream().distinct().toList();
+        List<RedisFuture<?>> futures = new ArrayList<>(2 + targets.size() * 2);
+        futures.add(followingCard);
+        futures.add(followersCard);
+
+        Map<UUID, RedisFuture<Double>> followedScores = new LinkedHashMap<>(targets.size());
+        Map<UUID, RedisFuture<Double>> followerScores = new LinkedHashMap<>(targets.size());
+        for (UUID targetId : targets) {
+            String member = targetId.toString();
+            RedisFuture<Double> followedFuture = redis.zscore(followingKey, member);
+            RedisFuture<Double> followerFuture = redis.zscore(followersKey, member);
+            followedScores.put(targetId, followedFuture);
+            followerScores.put(targetId, followerFuture);
+            futures.add(followedFuture);
+            futures.add(followerFuture);
+        }
+
+        await(futures.toArray(RedisFuture<?>[]::new));
+
+        boolean followingLoaded = followingCard.toCompletableFuture().join() > 0;
+        boolean followersLoaded = followersCard.toCompletableFuture().join() > 0;
+        Set<UUID> followedByViewer = new HashSet<>();
+        Set<UUID> followsViewer = new HashSet<>();
+        followedScores.forEach((id, future) -> {
+            if (future.toCompletableFuture().join() != null) {
+                followedByViewer.add(id);
+            }
+        });
+        followerScores.forEach((id, future) -> {
+            if (future.toCompletableFuture().join() != null) {
+                followsViewer.add(id);
+            }
+        });
+        return new Relationships(followingLoaded, followersLoaded, Set.copyOf(followedByViewer), Set.copyOf(followsViewer));
     }
 
     /** Newest first. {@code offset} counts from the newest follow; O(log N + limit), and one round trip with the size. */

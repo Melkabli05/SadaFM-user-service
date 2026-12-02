@@ -22,9 +22,9 @@ public interface SocialGraphService {
     /** Idempotent. */
     void unfollow(@NonNull UUID followerId, @NonNull UUID targetId);
 
-    FollowListResponse followers(@NonNull UUID userId, @Min(0) int page, @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size);
+    FollowListResponse followers(@NonNull UUID viewerId, @NonNull UUID userId, @Min(0) int page, @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size);
 
-    FollowListResponse following(@NonNull UUID userId, @Min(0) int page, @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size);
+    FollowListResponse following(@NonNull UUID viewerId, @NonNull UUID userId, @Min(0) int page, @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size);
 
     /** Follower and following counts of {@code userId}, and how {@code viewerId} relates to them. */
     SocialStatsResponse stats(@NonNull UUID viewerId, @NonNull UUID userId);

@@ -9,6 +9,7 @@ import com.sadafm.userservice.domain.enums.NotificationType;
 import com.sadafm.userservice.domain.event.FollowGraphInvalidated;
 import com.sadafm.userservice.domain.event.NewFollowerEvent;
 import com.sadafm.userservice.domain.model.FollowEdge;
+import com.sadafm.userservice.dto.response.ConnectionUserResponse;
 import com.sadafm.userservice.dto.response.FollowListResponse;
 import com.sadafm.userservice.dto.response.SocialStatsResponse;
 import com.sadafm.userservice.dto.response.UserSummaryResponse;
@@ -115,13 +116,13 @@ class SocialGraphServiceImpl implements SocialGraphService {
     }
 
     @Override
-    public FollowListResponse followers(UUID userId, int page, int size) {
-        return list(userId, GraphDirection.FOLLOWERS, page, size);
+    public FollowListResponse followers(UUID viewerId, UUID userId, int page, int size) {
+        return list(viewerId, userId, GraphDirection.FOLLOWERS, page, size);
     }
 
     @Override
-    public FollowListResponse following(UUID userId, int page, int size) {
-        return list(userId, GraphDirection.FOLLOWING, page, size);
+    public FollowListResponse following(UUID viewerId, UUID userId, int page, int size) {
+        return list(viewerId, userId, GraphDirection.FOLLOWING, page, size);
     }
 
     @Override
@@ -163,14 +164,40 @@ class SocialGraphServiceImpl implements SocialGraphService {
         return userService.getSummaries(blocks.findBlockedIds(blockerId, UserConstants.MAX_BLOCKS_LISTED));
     }
 
-    private FollowListResponse list(UUID userId, GraphDirection direction, int page, int size) {
+    private FollowListResponse list(UUID viewerId, UUID userId, GraphDirection direction, int page, int size) {
         SocialGraphRedisRepository.Page found = graph.page(userId, direction, (long) page * size, size);
         if (!found.loaded()) {
             userService.getRequiredUser(userId);
             ensureLoaded(userId, direction);
             found = graph.page(userId, direction, (long) page * size, size);
         }
-        return new FollowListResponse(userService.getSummaries(found.ids()), page, size, found.total());
+        if (found.ids().isEmpty()) {
+            return new FollowListResponse(List.of(), page, size, found.total());
+        }
+        List<UserSummaryResponse> summaries = userService.getSummaries(found.ids());
+        SocialGraphRedisRepository.Relationships rels = graph.relationships(viewerId, found.ids());
+        if (!rels.loaded()) {
+            if (!rels.followingLoaded()) {
+                ensureLoaded(viewerId, GraphDirection.FOLLOWING);
+            }
+            if (!rels.followersLoaded()) {
+                ensureLoaded(viewerId, GraphDirection.FOLLOWERS);
+            }
+            rels = graph.relationships(viewerId, found.ids());
+        }
+        SocialGraphRedisRepository.Relationships resolvedRels = rels;
+        List<ConnectionUserResponse> content = summaries.stream()
+                .map(user -> new ConnectionUserResponse(
+                        user.id(),
+                        user.username(),
+                        user.displayName(),
+                        user.avatarUrl(),
+                        user.countryCode(),
+                        user.nativeLanguage(),
+                        !viewerId.equals(user.id()) && resolvedRels.followedByViewer().contains(user.id()),
+                        !viewerId.equals(user.id()) && resolvedRels.followsViewer().contains(user.id())))
+                .toList();
+        return new FollowListResponse(content, page, size, found.total());
     }
 
     /** Both users in one cache read (and one query for any the cache lacks); a missing one is the usual 404. */

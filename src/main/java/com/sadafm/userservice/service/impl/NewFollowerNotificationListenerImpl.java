@@ -2,6 +2,7 @@ package com.sadafm.userservice.service.impl;
 
 import com.sadafm.userservice.domain.event.NewFollowerEvent;
 import com.sadafm.userservice.domain.event.UserDeletedEvent;
+import com.sadafm.userservice.repository.FollowRepository;
 import com.sadafm.userservice.repository.NotificationRedisRepository;
 import com.sadafm.userservice.repository.NotificationRepository;
 import com.sadafm.userservice.repository.PushSubscriptionRepository;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 class NewFollowerNotificationListenerImpl {
 
     private final NotificationService notifications;
+    private final FollowRepository follows;
     private final NotificationRepository notificationRepository;
     private final PushSubscriptionRepository pushSubscriptions;
     private final NotificationRedisRepository redis;
@@ -28,6 +30,9 @@ class NewFollowerNotificationListenerImpl {
     @Async(TaskExecutors.BLOCKING)
     void onNewFollower(NewFollowerEvent event) {
         try {
+            if (!follows.existsFollow(event.followerId(), event.targetId())) {
+                return;
+            }
             notifications.notifyNewFollower(event.followerId(), event.targetId());
         } catch (RuntimeException e) {
             log.warn("Could not dispatch NEW_FOLLOWER notification {} -> {}", event.followerId(), event.targetId(), e);

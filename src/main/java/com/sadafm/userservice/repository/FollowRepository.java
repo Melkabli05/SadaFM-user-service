@@ -29,6 +29,14 @@ public interface FollowRepository extends GenericRepository<User, UUID> {
     @Query(value = "DELETE FROM user_service.follows WHERE follower_id = :followerId AND following_id = :followingId", nativeQuery = true)
     int unfollow(UUID followerId, UUID followingId);
 
+    @Query(value = """
+            SELECT EXISTS(
+                SELECT 1 FROM user_service.follows
+                WHERE follower_id = :followerId AND following_id = :followingId
+            )
+            """, nativeQuery = true)
+    boolean existsFollow(UUID followerId, UUID followingId);
+
     /** Removes the follows between two users in both directions: what a block does. */
     @Query(value = """
             DELETE FROM user_service.follows

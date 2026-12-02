@@ -35,6 +35,7 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -76,12 +77,12 @@ class NotificationServiceImpl implements NotificationService {
         int clampedSize = Math.clamp(size, 1, 50);
         CursoredPageable pageable = afterCreatedAt != null && afterId != null
                 ? CursoredPageable.from(
-                        0,
-                        Pageable.Cursor.of(afterCreatedAt, afterId),
-                        Pageable.Mode.CURSOR_NEXT,
-                        clampedSize,
-                        NEWEST_FIRST,
-                        false)
+                0,
+                Pageable.Cursor.of(afterCreatedAt, afterId),
+                Pageable.Mode.CURSOR_NEXT,
+                clampedSize,
+                NEWEST_FIRST,
+                false)
                 : CursoredPageable.from(clampedSize, NEWEST_FIRST);
         return notifications.findByRecipientId(recipientId, pageable).map(NotificationResponse::from);
     }
@@ -185,7 +186,9 @@ class NotificationServiceImpl implements NotificationService {
             return new DispatchNotificationResponse(0, false);
         }
 
-        List<UUID> eligibleRecipients = filterDeduplicated(request.type(), request.actorId(), request.referenceId(), recipients);
+        List<String> claimedDedupKeys = new ArrayList<>();
+        List<UUID> eligibleRecipients = filterDeduplicated(
+                request.type(), request.actorId(), request.referenceId(), recipients, claimedDedupKeys);
         if (eligibleRecipients.isEmpty()) {
             return new DispatchNotificationResponse(0, true);
         }
@@ -195,18 +198,25 @@ class NotificationServiceImpl implements NotificationService {
         String body = clamp(request.body(), 280);
         Instant now = Instant.now();
 
-        Map<UUID, UUID> insertedIds = bulkNotifications.insertBatch(
-                eligibleRecipients,
-                request.actorId(),
-                actor.name(),
-                actor.avatar(),
-                request.type(),
-                request.referenceId(),
-                title,
-                body,
-                now);
+        Map<UUID, UUID> insertedIds;
+        try {
+            insertedIds = bulkNotifications.insertBatch(
+                    eligibleRecipients,
+                    request.actorId(),
+                    actor.name(),
+                    actor.avatar(),
+                    request.type(),
+                    request.referenceId(),
+                    title,
+                    body,
+                    now);
+        } catch (RuntimeException e) {
+            releaseDedupQuietly(claimedDedupKeys);
+            throw e;
+        }
 
         if (insertedIds.isEmpty()) {
+            releaseDedupQuietly(claimedDedupKeys);
             return new DispatchNotificationResponse(0, false);
         }
 
@@ -286,18 +296,19 @@ class NotificationServiceImpl implements NotificationService {
             String title,
             @Nullable String body,
             Instant now) {
-        Map<UUID, NotificationResponse> offlineForPush = new LinkedHashMap<>();
+        Map<UUID, NotificationResponse> pushTargets = new LinkedHashMap<>();
         insertedIds.forEach((recipientId, notificationId) -> {
             NotificationResponse payload = new NotificationResponse(
                     notificationId, actorId, actor.name(), actor.avatar(), type, referenceId, title, body, false, now);
             if (streamRegistry.isOnline(recipientId)) {
                 streamRegistry.emit(recipientId, payload);
-            } else if (type.supportsWebPush()) {
-                offlineForPush.put(recipientId, payload);
+            }
+            if (type.supportsWebPush()) {
+                pushTargets.put(recipientId, payload);
             }
         });
-        if (!offlineForPush.isEmpty()) {
-            webPush.sendBatch(offlineForPush);
+        if (!pushTargets.isEmpty()) {
+            webPush.sendBatch(pushTargets);
         }
     }
 
@@ -311,18 +322,36 @@ class NotificationServiceImpl implements NotificationService {
     }
 
     private List<UUID> filterDeduplicated(
-            NotificationType type, UUID actorId, @Nullable UUID referenceId, List<UUID> recipients) {
+            NotificationType type,
+            UUID actorId,
+            @Nullable UUID referenceId,
+            List<UUID> recipients,
+            List<String> claimedDedupKeys) {
         Duration ttl = dedupTtl(type);
         if (ttl == null) {
             return recipients;
         }
         if (type == NotificationType.HOST_WENT_LIVE) {
             String key = NotificationService.buildDedupKey(type, actorId, referenceId, null);
-            return tryClaimDedup(key, ttl) ? recipients : List.of();
+            if (!tryClaimDedup(key, ttl)) {
+                return List.of();
+            }
+            if (!key.isEmpty()) {
+                claimedDedupKeys.add(key);
+            }
+            return recipients;
         }
-        return recipients.stream()
-                .filter(id -> tryClaimDedup(NotificationService.buildDedupKey(type, actorId, referenceId, id), ttl))
-                .toList();
+        List<UUID> eligible = new ArrayList<>(recipients.size());
+        for (UUID id : recipients) {
+            String key = NotificationService.buildDedupKey(type, actorId, referenceId, id);
+            if (tryClaimDedup(key, ttl)) {
+                if (!key.isEmpty()) {
+                    claimedDedupKeys.add(key);
+                }
+                eligible.add(id);
+            }
+        }
+        return eligible;
     }
 
     private boolean tryClaimDedup(String key, Duration ttl) {
@@ -334,6 +363,16 @@ class NotificationServiceImpl implements NotificationService {
         } catch (RuntimeException e) {
             log.warn("Redis deduplication failed for {}; allowing notification through", key, e);
             return true;
+        }
+    }
+
+    private void releaseDedupQuietly(List<String> keys) {
+        for (String key : keys) {
+            try {
+                redis.clearDedup(key);
+            } catch (RuntimeException e) {
+                log.warn("Failed to release notification dedup key {}", key, e);
+            }
         }
     }
 

@@ -49,16 +49,18 @@ class SocialGraphController {
     /** Newest follow first. {@code page} counts from 0. */
     @Get("/{userId}/followers")
     FollowListResponse followers(UUID userId,
+                                 @CurrentUser UUID viewerId,
                                  @QueryValue(defaultValue = "0") @Min(0) int page,
                                  @QueryValue(defaultValue = "20") @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size) {
-        return graph.followers(userId, page, size);
+        return graph.followers(viewerId, userId, page, size);
     }
 
     @Get("/{userId}/following")
     FollowListResponse following(UUID userId,
+                                 @CurrentUser UUID viewerId,
                                  @QueryValue(defaultValue = "0") @Min(0) int page,
                                  @QueryValue(defaultValue = "20") @Min(1) @Max(UserConstants.MAX_PAGE_SIZE) int size) {
-        return graph.following(userId, page, size);
+        return graph.following(viewerId, userId, page, size);
     }
 
     @Get("/{userId}/social")

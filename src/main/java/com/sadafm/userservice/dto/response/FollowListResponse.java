@@ -9,7 +9,7 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Serdeable.Serializable
 public record FollowListResponse(
-        List<UserSummaryResponse> content,
+        List<ConnectionUserResponse> content,
         int page,
         int size,
         long total) {
