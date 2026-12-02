@@ -7,6 +7,7 @@ import io.micronaut.data.model.query.builder.sql.Dialect;
 import io.micronaut.data.repository.GenericRepository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,4 +40,13 @@ public interface BlockRepository extends GenericRepository<User, UUID> {
             LIMIT :limit
             """, nativeQuery = true)
     List<UUID> findBlockedIds(UUID blockerId, int limit);
+
+    /** Which of the candidate users are blocked by or have blocked the given user. */
+    @Query(value = """
+            SELECT DISTINCT CASE WHEN blocker_id = :userId THEN blocked_id ELSE blocker_id END
+            FROM user_service.blocks
+            WHERE (blocker_id = :userId AND blocked_id IN (:otherIds))
+               OR (blocked_id = :userId AND blocker_id IN (:otherIds))
+            """, nativeQuery = true)
+    List<UUID> findBlockedBetween(UUID userId, Collection<UUID> otherIds);
 }

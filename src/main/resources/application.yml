@@ -79,7 +79,6 @@ auth0:
 
 notifications:
   internal-secret: ${NOTIFICATIONS_INTERNAL_SECRET:}
-  previous-internal-secret: ${NOTIFICATIONS_PREVIOUS_INTERNAL_SECRET:}
   vapid-public-key: ${VAPID_PUBLIC_KEY:}
   vapid-private-key: ${VAPID_PRIVATE_KEY:}
   vapid-subject: ${VAPID_SUBJECT:mailto:notifications@sadafm.app}

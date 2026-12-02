@@ -2,6 +2,7 @@ package com.sadafm.userservice.service.impl;
 
 import com.sadafm.userservice.config.NotificationProperties;
 import com.sadafm.userservice.config.ProblemType;
+import com.sadafm.userservice.config.UserConstants;
 import com.sadafm.userservice.domain.entity.Notification;
 import com.sadafm.userservice.domain.enums.NotificationType;
 import com.sadafm.userservice.dto.request.InternalDispatchNotificationRequest;
@@ -9,6 +10,7 @@ import com.sadafm.userservice.dto.request.PushSubscriptionRequest;
 import com.sadafm.userservice.dto.response.DispatchNotificationResponse;
 import com.sadafm.userservice.dto.response.NotificationResponse;
 import com.sadafm.userservice.dto.response.UserSummaryResponse;
+import com.sadafm.userservice.repository.BlockRepository;
 import com.sadafm.userservice.repository.FollowRepository;
 import com.sadafm.userservice.repository.NotificationBulkRepository;
 import com.sadafm.userservice.repository.NotificationRedisRepository;
@@ -27,16 +29,25 @@ import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 
 @Singleton
 @Slf4j
@@ -45,12 +56,15 @@ class NotificationServiceImpl implements NotificationService {
 
     private static final Sort NEWEST_FIRST = Sort.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private static final int REPLAY_LIMIT = 100;
+    private static final int BLOCK_QUERY_BATCH_SIZE = 1000;
+    private static final Pattern AVATAR_PATTERN = Pattern.compile(UserConstants.AVATAR_PATTERN);
 
     private final NotificationRepository notifications;
     private final NotificationBulkRepository bulkNotifications;
     private final PushSubscriptionRepository pushSubscriptions;
     private final NotificationRedisRepository redis;
     private final FollowRepository follows;
+    private final BlockRepository blocks;
     private final UserService userService;
     private final NotificationStreamRegistry streamRegistry;
     private final WebPushService webPush;
@@ -59,7 +73,7 @@ class NotificationServiceImpl implements NotificationService {
     @Override
     public CursoredPage<NotificationResponse> listInbox(
             UUID recipientId, int size, @Nullable Instant afterCreatedAt, @Nullable UUID afterId) {
-        int clampedSize = Math.min(Math.max(size, 1), 50);
+        int clampedSize = Math.clamp(size, 1, 50);
         CursoredPageable pageable = afterCreatedAt != null && afterId != null
                 ? CursoredPageable.from(
                         0,
@@ -126,13 +140,14 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void registerPushSubscription(UUID userId, PushSubscriptionRequest request) {
+        URI endpoint = validatePushEndpoint(request.endpoint());
         String p256dh = normalizeBase64Url(request.p256dh());
         String auth = normalizeBase64Url(request.auth());
         validatePushKeys(p256dh, auth);
         pushSubscriptions.upsert(
                 UUID.randomUUID(),
                 userId,
-                request.endpoint().trim(),
+                endpoint.toString(),
                 p256dh,
                 auth,
                 clamp(request.platform(), 24),
@@ -195,35 +210,9 @@ class NotificationServiceImpl implements NotificationService {
             return new DispatchNotificationResponse(0, false);
         }
 
-        try {
-            redis.incrementExistingUnreadBatch(insertedIds.keySet());
-        } catch (RuntimeException e) {
-            log.warn("Failed to update cached unread counts in Redis for {} recipients", insertedIds.size(), e);
-        }
-
-        Map<UUID, NotificationResponse> offlineForPush = new LinkedHashMap<>();
-        insertedIds.forEach((recipientId, notificationId) -> {
-            NotificationResponse payload = new NotificationResponse(
-                    notificationId,
-                    request.actorId(),
-                    actor.name(),
-                    actor.avatar(),
-                    request.type(),
-                    request.referenceId(),
-                    title,
-                    body,
-                    false,
-                    now);
-            if (streamRegistry.isOnline(recipientId)) {
-                streamRegistry.emit(recipientId, payload);
-            } else if (request.type().supportsWebPush()) {
-                offlineForPush.put(recipientId, payload);
-            }
-        });
-
-        if (!offlineForPush.isEmpty()) {
-            webPush.sendBatch(offlineForPush);
-        }
+        incrementUnreadCacheQuietly(insertedIds.keySet());
+        deliverRealTimeAndPush(
+                insertedIds, request.actorId(), actor, request.type(), request.referenceId(), title, body, now);
 
         return new DispatchNotificationResponse(insertedIds.size(), false);
     }
@@ -233,15 +222,13 @@ class NotificationServiceImpl implements NotificationService {
         if (followerId.equals(targetId)) {
             return;
         }
-        ActorMeta actor = resolveActorMeta(followerId, null, null);
-        String actorLabel = actor.name() != null ? actor.name() : "Someone";
         dispatchInternal(new InternalDispatchNotificationRequest(
                 NotificationType.NEW_FOLLOWER,
                 followerId,
-                actor.name(),
-                actor.avatar(),
+                null,
+                null,
                 followerId,
-                clamp(actorLabel + " followed you", 120),
+                null,
                 "Tap to see people on SadaFM.",
                 List.of(targetId)));
     }
@@ -266,10 +253,61 @@ class NotificationServiceImpl implements NotificationService {
         if (raw == null || raw.isEmpty()) {
             return List.of();
         }
-        return raw.stream()
+        List<UUID> candidates = raw.stream()
                 .filter(id -> id != null && !id.equals(request.actorId()))
                 .distinct()
                 .toList();
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> blocked = findBlockedIds(request.actorId(), candidates);
+        if (blocked.isEmpty()) {
+            return candidates;
+        }
+        return candidates.stream()
+                .filter(id -> !blocked.contains(id))
+                .toList();
+    }
+
+    private void incrementUnreadCacheQuietly(Set<UUID> recipientIds) {
+        try {
+            redis.incrementExistingUnreadBatch(recipientIds);
+        } catch (RuntimeException e) {
+            log.warn("Failed to update cached unread counts in Redis for {} recipients", recipientIds.size(), e);
+        }
+    }
+
+    private void deliverRealTimeAndPush(
+            Map<UUID, UUID> insertedIds,
+            UUID actorId,
+            ActorMeta actor,
+            NotificationType type,
+            @Nullable UUID referenceId,
+            String title,
+            @Nullable String body,
+            Instant now) {
+        Map<UUID, NotificationResponse> offlineForPush = new LinkedHashMap<>();
+        insertedIds.forEach((recipientId, notificationId) -> {
+            NotificationResponse payload = new NotificationResponse(
+                    notificationId, actorId, actor.name(), actor.avatar(), type, referenceId, title, body, false, now);
+            if (streamRegistry.isOnline(recipientId)) {
+                streamRegistry.emit(recipientId, payload);
+            } else if (type.supportsWebPush()) {
+                offlineForPush.put(recipientId, payload);
+            }
+        });
+        if (!offlineForPush.isEmpty()) {
+            webPush.sendBatch(offlineForPush);
+        }
+    }
+
+    private Set<UUID> findBlockedIds(UUID actorId, List<UUID> candidates) {
+        return candidates.stream()
+                .gather(Gatherers.windowFixed(BLOCK_QUERY_BATCH_SIZE))
+                .map(batch -> blocks.findBlockedBetween(actorId, batch))
+                .filter(Objects::nonNull)
+                .flatMap(Collection::stream)
+                .collect(Collectors.toSet());
     }
 
     private List<UUID> filterDeduplicated(
@@ -282,14 +320,9 @@ class NotificationServiceImpl implements NotificationService {
             String key = NotificationService.buildDedupKey(type, actorId, referenceId, null);
             return tryClaimDedup(key, ttl) ? recipients : List.of();
         }
-        List<UUID> allowed = new ArrayList<>(recipients.size());
-        for (UUID recipientId : recipients) {
-            String key = NotificationService.buildDedupKey(type, actorId, referenceId, recipientId);
-            if (tryClaimDedup(key, ttl)) {
-                allowed.add(recipientId);
-            }
-        }
-        return allowed;
+        return recipients.stream()
+                .filter(id -> tryClaimDedup(NotificationService.buildDedupKey(type, actorId, referenceId, id), ttl))
+                .toList();
     }
 
     private boolean tryClaimDedup(String key, Duration ttl) {
@@ -316,7 +349,7 @@ class NotificationServiceImpl implements NotificationService {
 
     private ActorMeta resolveActorMeta(UUID actorId, @Nullable String providedName, @Nullable String providedAvatar) {
         String name = clamp(providedName, 100);
-        String avatar = clamp(providedAvatar, 256);
+        String avatar = sanitizeAvatar(providedAvatar);
         if (name != null) {
             return new ActorMeta(name, avatar);
         }
@@ -324,12 +357,114 @@ class NotificationServiceImpl implements NotificationService {
             List<UserSummaryResponse> found = userService.getSummaries(List.of(actorId));
             if (!found.isEmpty()) {
                 UserSummaryResponse summary = found.getFirst();
-                return new ActorMeta(clamp(summary.displayName(), 100), clamp(summary.avatarUrl(), 256));
+                return new ActorMeta(clamp(summary.displayName(), 100), sanitizeAvatar(summary.avatarUrl()));
             }
         } catch (RuntimeException e) {
             log.debug("Could not enrich actor profile {} for notification", actorId, e);
         }
         return new ActorMeta(null, avatar);
+    }
+
+    @Nullable
+    private static String sanitizeAvatar(@Nullable String rawAvatar) {
+        String clamped = clamp(rawAvatar, 256);
+        if (clamped == null || !AVATAR_PATTERN.matcher(clamped).matches()) {
+            return null;
+        }
+        return clamped;
+    }
+
+    static URI validatePushEndpoint(@Nullable String rawEndpoint) {
+        if (rawEndpoint == null) {
+            throw ProblemType.INVALID_INPUT.because("Push subscription endpoint is required");
+        }
+        String trimmed = rawEndpoint.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 2048) {
+            throw ProblemType.INVALID_INPUT.because("Invalid push subscription endpoint URL");
+        }
+        URI uri;
+        try {
+            uri = URI.create(trimmed);
+        } catch (IllegalArgumentException _) {
+            throw ProblemType.INVALID_INPUT.because("Invalid push subscription endpoint URL");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null) {
+            throw ProblemType.INVALID_INPUT.because("Push subscription endpoint must use https without userinfo");
+        }
+        int port = uri.getPort();
+        if (port != -1 && port != 443) {
+            throw ProblemType.INVALID_INPUT.because("Push subscription endpoint must use default HTTPS port");
+        }
+        String rawHost = uri.getHost();
+        if (rawHost == null || rawHost.isBlank()) {
+            throw ProblemType.INVALID_INPUT.because("Push subscription endpoint must include a valid host");
+        }
+        String host = normalizeHost(rawHost);
+        if (isDisallowedHostname(host)) {
+            throw ProblemType.INVALID_INPUT.because("Push subscription endpoint host is not allowed");
+        }
+        try {
+            for (InetAddress address : InetAddress.getAllByName(host)) {
+                if (!isPublicUnicastAddress(address)) {
+                    throw ProblemType.INVALID_INPUT.because("Push subscription endpoint must resolve to a public address");
+                }
+            }
+        } catch (UnknownHostException _) {
+            // Single-label hostnames cannot be public Web Push endpoints; external hostnames remain testable offline.
+            if (!host.contains(".")) {
+                throw ProblemType.INVALID_INPUT.because("Push subscription endpoint host is not allowed");
+            }
+        }
+        return uri;
+    }
+
+    private static String normalizeHost(String rawHost) {
+        String host = rawHost;
+        if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
+            host = host.substring(1, host.length() - 1);
+        }
+        while (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        return host.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isDisallowedHostname(String host) {
+        return host.isEmpty()
+                || host.equals("localhost")
+                || host.endsWith(".localhost")
+                || host.endsWith(".local")
+                || host.endsWith(".internal")
+                || host.endsWith(".arpa")
+                || host.endsWith(".home")
+                || host.endsWith(".lan");
+    }
+
+    private static boolean isPublicUnicastAddress(InetAddress address) {
+        if (address.isAnyLocalAddress()
+                || address.isLoopbackAddress()
+                || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return false;
+        }
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 4) {
+            int b0 = bytes[0] & 0xFF;
+            int b1 = bytes[1] & 0xFF;
+            if (b0 == 0 || b0 >= 240) {
+                return false;
+            }
+            if (b0 == 100 && (b1 & 0xC0) == 64) {
+                return false;
+            }
+            return !(b0 == 198 && (b1 & 0xFE) == 18);
+        }
+        if (bytes.length == 16) {
+            // Unique Local IPv6 Addresses (fc00::/7)
+            return (bytes[0] & 0xFE) != 0xFC;
+        }
+        return false;
     }
 
     private static String resolveTitle(NotificationType type, @Nullable String actorName, @Nullable String providedTitle) {

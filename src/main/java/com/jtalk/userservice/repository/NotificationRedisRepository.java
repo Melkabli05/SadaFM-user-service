@@ -112,24 +112,16 @@ public class NotificationRedisRepository extends RedisRepository {
                 .distinct()
                 .map(NotificationRedisRepository::unreadKey)
                 .toArray(String[]::new);
-        if (keys.length == 0) {
-            return;
-        }
         RedisAsyncCommands<String, String> async = connection.async();
         String ttlArg = Long.toString(unreadTtlSeconds);
         try {
-            RedisFuture<Long> shaResult = async.evalsha(incrExistingUnreadSha1, ScriptOutputType.INTEGER, keys, ttlArg);
-            await(shaResult);
-        } catch (RedisNoScriptException _) {
-            RedisFuture<Long> evalResult = async.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg);
-            await(evalResult);
+            await(async.evalsha(incrExistingUnreadSha1, ScriptOutputType.INTEGER, keys, ttlArg));
         } catch (RedisCommandExecutionException e) {
-            if (e.getMessage() != null && e.getMessage().contains("NOSCRIPT")) {
-                RedisFuture<Long> evalResult = async.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg);
-                await(evalResult);
-            } else {
+            if (!(e instanceof RedisNoScriptException)
+                    && (e.getMessage() == null || !e.getMessage().contains("NOSCRIPT"))) {
                 throw e;
             }
+            await(async.eval(incrExistingUnreadSource, ScriptOutputType.INTEGER, keys, ttlArg));
         }
     }
 

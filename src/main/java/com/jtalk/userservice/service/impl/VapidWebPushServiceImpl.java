@@ -50,7 +50,6 @@ import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
@@ -142,18 +141,14 @@ class VapidWebPushServiceImpl implements WebPushService {
 
     private void deliverAll(List<PushSubscription> targets, Map<UUID, NotificationResponse> notificationsByRecipient) {
         Set<String> staleEndpoints = ConcurrentHashMap.newKeySet();
-        List<CompletableFuture<Void>> futures = new ArrayList<>(targets.size());
-        for (PushSubscription subscription : targets) {
-            NotificationResponse payload = notificationsByRecipient.get(subscription.userId());
-            if (payload == null) {
-                continue;
-            }
-            futures.add(CompletableFuture.runAsync(
-                    () -> deliverSingle(subscription, payload, staleEndpoints),
-                    blockingExecutor));
-        }
-        if (!futures.isEmpty()) {
-            CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+        CompletableFuture<?>[] futures = targets.stream()
+                .filter(sub -> notificationsByRecipient.containsKey(sub.userId()))
+                .map(sub -> CompletableFuture.runAsync(
+                        () -> deliverSingle(sub, notificationsByRecipient.get(sub.userId()), staleEndpoints),
+                        blockingExecutor))
+                .toArray(CompletableFuture[]::new);
+        if (futures.length > 0) {
+            CompletableFuture.allOf(futures).join();
         }
         if (!staleEndpoints.isEmpty()) {
             try {
@@ -171,7 +166,7 @@ class VapidWebPushServiceImpl implements WebPushService {
             concurrencyLimiter.acquire();
             acquired = true;
 
-            URI endpoint = URI.create(subscription.endpoint());
+            URI endpoint = NotificationServiceImpl.validatePushEndpoint(subscription.endpoint());
             byte[] encrypted = encryptPayload(
                     buildAngularPushPayload(notification),
                     subscription.p256dhKey(),
@@ -219,10 +214,11 @@ class VapidWebPushServiceImpl implements WebPushService {
     }
 
     private static String deepLinkFor(NotificationResponse notification) {
-        if (notification.type() == NotificationType.NEW_FOLLOWER) {
-            return "/people";
-        }
-        return notification.referenceId() != null ? "/room/" + notification.referenceId() : "/rooms";
+        return switch (notification.type()) {
+            case NEW_FOLLOWER -> "/people";
+            case HOST_WENT_LIVE, ROOM_DIRECT_INVITE, COMMENT_MENTION, COMMENT_REPLY ->
+                    notification.referenceId() != null ? "/room/" + notification.referenceId() : "/rooms";
+        };
     }
 
     String buildVapidAuthorizationHeader(URI endpoint) throws JOSEException {
@@ -266,35 +262,41 @@ class VapidWebPushServiceImpl implements WebPushService {
         RANDOM.nextBytes(salt);
 
         byte[] prkKey = hmacSha256(authSecret, ecdhSecret);
-        byte[] keyInfo = new byte[INFO_KEY_PREFIX.length + uaPublicBytes.length + asPublicBytes.length + 1];
-        int offset = 0;
-        System.arraycopy(INFO_KEY_PREFIX, 0, keyInfo, offset, INFO_KEY_PREFIX.length);
-        offset += INFO_KEY_PREFIX.length;
-        System.arraycopy(uaPublicBytes, 0, keyInfo, offset, uaPublicBytes.length);
-        offset += uaPublicBytes.length;
-        System.arraycopy(asPublicBytes, 0, keyInfo, offset, asPublicBytes.length);
-        keyInfo[keyInfo.length - 1] = 0x01;
-        byte[] ikm = hmacSha256(prkKey, keyInfo);
+        byte[] ikm = hmacSha256(prkKey, buildKeyInfo(uaPublicBytes, asPublicBytes));
 
         byte[] prk = hmacSha256(salt, ikm);
         byte[] cek = Arrays.copyOf(hmacSha256(prk, INFO_CEK), 16);
         byte[] nonce = Arrays.copyOf(hmacSha256(prk, INFO_NONCE), 12);
 
-        byte[] paddedPlaintext = new byte[plaintext.length + 1];
-        System.arraycopy(plaintext, 0, paddedPlaintext, 0, plaintext.length);
-        paddedPlaintext[plaintext.length] = 0x02;
+        byte[] ciphertext = aesGcmEncrypt(cek, nonce, plaintext);
+        return frameAes128Gcm(salt, asPublicBytes, ciphertext);
+    }
 
+    private static byte[] buildKeyInfo(byte[] uaPublicBytes, byte[] asPublicBytes) {
+        return ByteBuffer.allocate(INFO_KEY_PREFIX.length + uaPublicBytes.length + asPublicBytes.length + 1)
+                .put(INFO_KEY_PREFIX)
+                .put(uaPublicBytes)
+                .put(asPublicBytes)
+                .put((byte) 0x01)
+                .array();
+    }
+
+    private static byte[] aesGcmEncrypt(byte[] cek, byte[] nonce, byte[] plaintext) throws GeneralSecurityException {
+        byte[] padded = Arrays.copyOf(plaintext, plaintext.length + 1);
+        padded[plaintext.length] = 0x02;
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(cek, "AES"), new GCMParameterSpec(128, nonce));
-        byte[] ciphertext = cipher.doFinal(paddedPlaintext);
+        return cipher.doFinal(padded);
+    }
 
-        ByteBuffer out = ByteBuffer.allocate(SALT_LENGTH + 4 + 1 + asPublicBytes.length + ciphertext.length);
-        out.put(salt);
-        out.putInt(RECORD_SIZE);
-        out.put((byte) asPublicBytes.length);
-        out.put(asPublicBytes);
-        out.put(ciphertext);
-        return out.array();
+    private static byte[] frameAes128Gcm(byte[] salt, byte[] senderPublic, byte[] ciphertext) {
+        return ByteBuffer.allocate(SALT_LENGTH + 4 + 1 + senderPublic.length + ciphertext.length)
+                .put(salt)
+                .putInt(RECORD_SIZE)
+                .put((byte) senderPublic.length)
+                .put(senderPublic)
+                .put(ciphertext)
+                .array();
     }
 
     private static byte[] hmacSha256(byte[] key, byte[] data) throws GeneralSecurityException {
