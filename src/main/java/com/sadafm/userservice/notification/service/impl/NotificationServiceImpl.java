@@ -188,7 +188,7 @@ class NotificationServiceImpl implements NotificationService {
         String body = clamp(request.body(), 280);
         Instant now = Instant.now();
 
-        Map<UUID, UUID> insertedIds = store.insertBatch(
+        var batch = store.insertBatch(
                 recipients,
                 request.actorId(),
                 actor.name(),
@@ -200,8 +200,9 @@ class NotificationServiceImpl implements NotificationService {
                 now,
                 dedupTtl(request.type()));
 
+        Map<UUID, UUID> insertedIds = batch.insertedIds();
         if (insertedIds.isEmpty()) {
-            return new DispatchNotificationResponse(0, true);
+            return new DispatchNotificationResponse(0, batch.deduplicated());
         }
 
         deliverRealTimeAndPush(

@@ -216,7 +216,7 @@ class NotificationServiceSecurityTest {
             }
 
             @Override
-            public Map<UUID, UUID> insertBatch(
+            public BatchInsertResult insertBatch(
                     List<UUID> recipientIds,
                     UUID actorId,
                     String actorName,
@@ -236,7 +236,7 @@ class NotificationServiceSecurityTest {
                 for (UUID r : recipientIds) {
                     out.put(r, UUID.randomUUID());
                 }
-                return out;
+                return new BatchInsertResult(out, false);
             }
 
         };

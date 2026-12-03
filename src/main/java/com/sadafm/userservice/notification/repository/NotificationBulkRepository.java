@@ -34,8 +34,17 @@ class NotificationBulkRepository {
             )
             SELECT gen_random_uuid(), recipient_id, ?, ?, ?, ?, ?, ?, ?, FALSE, ?
             FROM unnest(?::uuid[]) AS t(recipient_id)
-            RETURNING id, recipient_id
             """;
+
+    private static final String HOST_LIVE_MUTE_FILTER = """
+            WHERE NOT EXISTS (
+                SELECT 1 FROM user_service.social_follow_pairs f
+                WHERE f.follower_id = t.recipient_id AND f.following_id = ?
+                  AND f.live_notifications_muted
+            )
+            """;
+
+    private static final String RETURNING_INSERTED = "RETURNING id, recipient_id";
 
     private static final String CLAIM_SQL = """
             INSERT INTO notifications_schema.dispatch_claims (dedup_key, expires_at)
@@ -48,7 +57,7 @@ class NotificationBulkRepository {
     private final JdbcOperations jdbc;
 
     @Transactional
-    public Map<UUID, UUID> insertBatch(
+    public NotificationStore.BatchInsertResult insertBatch(
             List<UUID> recipientIds,
             UUID actorId,
             @Nullable String actorName,
@@ -60,17 +69,19 @@ class NotificationBulkRepository {
             Instant createdAt,
             @Nullable Duration dedupTtl) {
         if (recipientIds.isEmpty()) {
-            return Map.of();
+            return new NotificationStore.BatchInsertResult(Map.of(), false);
         }
         return jdbc.execute(connection -> {
             List<UUID> eligible = dedupTtl == null ? recipientIds
                     : claimRecipients(connection, recipientIds, actorId, type, referenceId, createdAt, dedupTtl);
             if (eligible.isEmpty()) {
-                return Map.of();
+                return new NotificationStore.BatchInsertResult(Map.of(), true);
             }
+            boolean hostLive = type == NotificationType.HOST_WENT_LIVE;
+            String sql = BULK_INSERT_SQL + (hostLive ? HOST_LIVE_MUTE_FILTER : "") + RETURNING_INSERTED;
             UUID[] recipientArray = eligible.toArray(UUID[]::new);
             Array pgArray = connection.createArrayOf("uuid", recipientArray);
-            try (PreparedStatement ps = connection.prepareStatement(BULK_INSERT_SQL)) {
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
                 ps.setObject(1, actorId);
                 setNullableString(ps, 2, actorName);
                 setNullableString(ps, 3, actorAvatar);
@@ -84,6 +95,9 @@ class NotificationBulkRepository {
                 setNullableString(ps, 7, body);
                 ps.setTimestamp(8, Timestamp.from(createdAt));
                 ps.setArray(9, pgArray);
+                if (hostLive) {
+                    ps.setObject(10, actorId);
+                }
 
                 Map<UUID, UUID> insertedByRecipient = new LinkedHashMap<>(eligible.size());
                 try (ResultSet rs = ps.executeQuery()) {
@@ -93,7 +107,14 @@ class NotificationBulkRepository {
                         insertedByRecipient.put(recipientId, notificationId);
                     }
                 }
-                return insertedByRecipient;
+                if (insertedByRecipient.isEmpty() && hostLive && dedupTtl != null) {
+                    try (PreparedStatement release = connection.prepareStatement(
+                            "DELETE FROM notifications_schema.dispatch_claims WHERE dedup_key = ?")) {
+                        release.setString(1, NotificationDeduplication.buildDedupKey(type, actorId, referenceId, null));
+                        release.executeUpdate();
+                    }
+                }
+                return new NotificationStore.BatchInsertResult(insertedByRecipient, false);
             } finally {
                 pgArray.free();
             }

@@ -4,6 +4,7 @@ import com.sadafm.userservice.notification.domain.NotificationType;
 import com.sadafm.userservice.notification.service.NotificationService;
 import com.sadafm.userservice.support.ApiTestBase;
 import io.micronaut.data.exceptions.DataAccessException;
+import io.micronaut.http.HttpRequest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +35,29 @@ class NotificationPersistenceTest extends ApiTestBase {
     }
 
     @Test
+    void rechecksAMuteAfterRecipientSelectionAndReleasesUnsentClaim() {
+        register("host");
+        register("alice");
+        follow("alice", "host");
+        var selectedBeforeMute = List.of(id("alice"));
+        UUID room = UUID.randomUUID();
+        String path = userPath("host", "/follow/live-notifications");
+
+        patchLiveAlerts(path, true);
+        var skipped = bulk.insertBatch(selectedBeforeMute, id("host"), "Host", null, NotificationType.HOST_WENT_LIVE,
+                room, "Host is live", null, Instant.now(), Duration.ofMinutes(30));
+        assertTrue(skipped.insertedIds().isEmpty());
+        assertEquals(false, skipped.deduplicated());
+
+        patchLiveAlerts(path, false);
+        assertEquals(1, insert(selectedBeforeMute, room, "Host is live").size());
+    }
+
+    private void patchLiveAlerts(String path, boolean muted) {
+        send(HttpRequest.PATCH(path, Map.of("muted", muted)), "alice");
+    }
+
+    @Test
     void unreadCountTracksDatabaseChangesWithoutRedis() {
         var recipient = UUID.randomUUID();
         var first = insert(List.of(recipient), UUID.randomUUID(), "First").get(recipient);
@@ -52,6 +76,6 @@ class NotificationPersistenceTest extends ApiTestBase {
 
     private Map<UUID, UUID> insert(List<UUID> recipients, UUID room, String title) {
         return bulk.insertBatch(recipients, id("host"), "Host", null, NotificationType.HOST_WENT_LIVE,
-                room, title, null, Instant.now(), Duration.ofMinutes(30));
+                room, title, null, Instant.now(), Duration.ofMinutes(30)).insertedIds();
     }
 }

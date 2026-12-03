@@ -90,7 +90,9 @@ public class NotificationStore {
         return subscriptions.deleteByEndpointIn(endpoints);
     }
 
-    public Map<UUID, UUID> insertBatch(
+    public record BatchInsertResult(Map<UUID, UUID> insertedIds, boolean deduplicated) {}
+
+    public BatchInsertResult insertBatch(
             List<UUID> recipientIds,
             UUID actorId,
             @Nullable String actorName,
