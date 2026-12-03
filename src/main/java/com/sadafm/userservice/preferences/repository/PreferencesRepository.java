@@ -45,6 +45,7 @@ interface PreferencesRepository extends CrudRepository<PreferencesRow, UUID> {
             CROSS JOIN LATERAL (SELECT f.follower_id AS id) candidate
             """ + NOTIFICATION_ELIGIBILITY + """
               AND f.following_id = :actorId
+              AND NOT f.live_notifications_muted
               AND candidate.id <> :actorId
               AND NOT EXISTS (
                   SELECT 1 FROM user_service.social_block_pairs b
@@ -65,6 +66,11 @@ interface PreferencesRepository extends CrudRepository<PreferencesRow, UUID> {
                       WHERE f.follower_id = candidate.id AND f.following_id = :actorId
                   )
                   ELSE TRUE END)
+              AND (:flag <> 'hostWentLive' OR NOT EXISTS (
+                  SELECT 1 FROM user_service.social_follow_pairs f
+                  WHERE f.follower_id = candidate.id AND f.following_id = :actorId
+                    AND f.live_notifications_muted
+              ))
             ORDER BY candidate.position
             """, nativeQuery = true)
     List<UUID> allowedRecipients(String recipients, String flag, boolean invite, UUID actorId);

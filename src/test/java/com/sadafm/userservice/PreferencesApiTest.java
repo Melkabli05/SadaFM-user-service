@@ -60,6 +60,31 @@ class PreferencesApiTest extends ApiTestBase {
     }
 
     @Test
+    void mutingAFollowedHostOnlySuppressesLiveAlertsAndResetsOnRefollow() {
+        register("alice");
+        register("bobby");
+        String path = userPath("bobby", "/follow/live-notifications");
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(HttpClientResponseException.class,
+                () -> send(HttpRequest.PATCH(path, Map.of("muted", true)), "alice")).getStatus());
+
+        follow("alice", "bobby");
+        assertEquals(false, get(path, "alice").get("muted"));
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpRequest.PATCH(path, Map.of("muted", true)), "alice").getStatus());
+        assertEquals(true, get(path, "alice").get("muted"));
+        assertEquals(List.of(), preferences.hostLiveRecipients(id("bobby")));
+        assertEquals(List.of(), preferences.filterAllowedRecipients(List.of(id("alice")),
+                NotificationPreferences.Kind.HOST_WENT_LIVE, id("bobby")));
+        assertEquals(List.of(id("alice")), preferences.filterAllowedRecipients(List.of(id("alice")),
+                NotificationPreferences.Kind.ROOM_DIRECT_INVITE, id("bobby")));
+
+        unfollow("alice", "bobby");
+        follow("alice", "bobby");
+        assertEquals(false, get(path, "alice").get("muted"));
+        assertEquals(List.of(id("alice")), preferences.hostLiveRecipients(id("bobby")));
+    }
+
+    @Test
     void quietHoursCanBeSetAndRemovedWithMergePatch() {
         register("alice");
         LocalTime now = LocalTime.now(ZoneOffset.UTC).withNano(0);

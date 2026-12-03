@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,6 +64,14 @@ public class SocialGraphStore {
         public boolean loaded() {
             return followingLoaded && followersLoaded;
         }
+    }
+
+    public Optional<Boolean> liveNotificationsMuted(UUID followerId, UUID targetId) {
+        return follows.liveNotificationsMuted(followerId, targetId);
+    }
+
+    public boolean updateLiveNotificationsMuted(UUID followerId, UUID targetId, boolean muted) {
+        return follows.updateLiveNotificationsMuted(followerId, targetId, muted) > 0;
     }
 
     public boolean follow(UUID followerId, UUID targetId) {

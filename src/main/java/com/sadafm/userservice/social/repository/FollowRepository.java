@@ -8,6 +8,7 @@ import io.micronaut.data.repository.GenericRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -16,6 +17,12 @@ import java.util.UUID;
  */
 @JdbcRepository(dialect = Dialect.POSTGRES)
 interface FollowRepository extends GenericRepository<FollowRow, UUID> {
+
+    @Query("SELECT live_notifications_muted FROM user_service.follows WHERE follower_id = :followerId AND following_id = :targetId")
+    Optional<Boolean> liveNotificationsMuted(UUID followerId, UUID targetId);
+
+    @Query("UPDATE user_service.follows SET live_notifications_muted = :muted WHERE follower_id = :followerId AND following_id = :targetId")
+    int updateLiveNotificationsMuted(UUID followerId, UUID targetId, boolean muted);
 
     /** @return 1 if the follow was made, 0 if it already existed */
     @Query(value = """

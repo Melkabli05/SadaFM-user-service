@@ -40,6 +40,19 @@ class SocialGraphServiceImpl implements SocialGraphService {
     private final UserProperties properties;
 
     @Override
+    public boolean liveNotificationsMuted(UUID followerId, UUID targetId) {
+        return graph.liveNotificationsMuted(followerId, targetId)
+                .orElseThrow(() -> ProblemType.USER_NOT_FOUND.because("You do not follow this user"));
+    }
+
+    @Override
+    public void updateLiveNotificationsMuted(UUID followerId, UUID targetId, boolean muted) {
+        if (!graph.updateLiveNotificationsMuted(followerId, targetId, muted)) {
+            throw ProblemType.USER_NOT_FOUND.because("You do not follow this user");
+        }
+    }
+
+    @Override
     public void follow(UUID followerId, UUID targetId) {
         if (followerId.equals(targetId)) {
             throw ProblemType.CANNOT_FOLLOW_SELF.because("You cannot follow yourself");

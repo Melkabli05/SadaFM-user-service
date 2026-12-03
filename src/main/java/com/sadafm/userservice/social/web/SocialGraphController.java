@@ -4,12 +4,16 @@ import com.sadafm.userservice.profile.dto.UserSummaryResponse;
 import com.sadafm.userservice.shared.config.UserConstants;
 import com.sadafm.userservice.shared.security.CurrentUser;
 import com.sadafm.userservice.social.dto.FollowListResponse;
+import com.sadafm.userservice.social.dto.FollowLiveNotificationsRequest;
+import com.sadafm.userservice.social.dto.FollowLiveNotificationsResponse;
 import com.sadafm.userservice.social.dto.SocialStatsResponse;
 import com.sadafm.userservice.social.service.SocialGraphService;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Delete;
 import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Patch;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.http.annotation.Status;
@@ -18,6 +22,7 @@ import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.validation.Validated;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +39,18 @@ import java.util.UUID;
 class SocialGraphController {
 
     private final SocialGraphService graph;
+
+    @Get("/{userId}/follow/live-notifications")
+    FollowLiveNotificationsResponse liveNotifications(UUID userId, @CurrentUser UUID callerId) {
+        return new FollowLiveNotificationsResponse(graph.liveNotificationsMuted(callerId, userId));
+    }
+
+    @Patch("/{userId}/follow/live-notifications")
+    @Status(HttpStatus.NO_CONTENT)
+    void updateLiveNotifications(UUID userId, @CurrentUser UUID callerId,
+                                 @Body @Valid FollowLiveNotificationsRequest request) {
+        graph.updateLiveNotificationsMuted(callerId, userId, request.muted());
+    }
 
     @Post("/{userId}/follow")
     @Status(HttpStatus.NO_CONTENT)

@@ -16,6 +16,10 @@ import java.util.UUID;
 @Validated
 public interface SocialGraphService {
 
+    boolean liveNotificationsMuted(@NonNull UUID followerId, @NonNull UUID targetId);
+
+    void updateLiveNotificationsMuted(@NonNull UUID followerId, @NonNull UUID targetId, boolean muted);
+
     /** Idempotent. Refused for yourself, for a user who is gone or suspended, and when either user blocked the other. */
     void follow(@NonNull UUID followerId, @NonNull UUID targetId);
 
