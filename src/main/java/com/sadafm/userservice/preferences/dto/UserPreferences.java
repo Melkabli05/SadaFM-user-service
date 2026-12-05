@@ -29,7 +29,7 @@ public record UserPreferences(
         theme = theme == null ? Theme.SYSTEM : theme;
         uiLanguage = uiLanguage == null ? Language.en : uiLanguage;
         roomLanguages = roomLanguages == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(roomLanguages));
-        notifications = notifications == null ? new Notifications(null, null, null, null, null) : notifications;
+        notifications = notifications == null ? new Notifications(null, null, null, null, null, null, null) : notifications;
         privacy = privacy == null ? new Privacy(null, null) : privacy;
     }
 
@@ -48,12 +48,16 @@ public record UserPreferences(
             @Nullable Boolean roomDirectInvite,
             @Nullable Boolean commentMentions,
             @Nullable Boolean newFollower,
+            @Nullable Boolean stageHandRaiseSound,
+            @Nullable Boolean stageHandRaiseVibration,
             @Nullable @Valid QuietHours quietHours) {
         public Notifications {
             hostWentLive = hostWentLive == null || hostWentLive;
             roomDirectInvite = roomDirectInvite == null || roomDirectInvite;
             commentMentions = commentMentions == null || commentMentions;
             newFollower = newFollower == null || newFollower;
+            stageHandRaiseSound = stageHandRaiseSound == null || stageHandRaiseSound;
+            stageHandRaiseVibration = stageHandRaiseVibration != null && stageHandRaiseVibration;
         }
     }
 
